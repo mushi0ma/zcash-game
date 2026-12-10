@@ -1,0 +1,12 @@
+node_modules/
+dist/
+target/
+# секреты testnet-кошельков живут вне репозитория, это страховка
+*.age.txt
+*.sqlite
+keys.toml
+accounts.json
+*.ufvk
+*.uivk
+.env*
+__pycache__/
