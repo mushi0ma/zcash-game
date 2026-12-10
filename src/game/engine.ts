@@ -78,6 +78,9 @@ const ORDER: Phase[] = [
   'dest', 'hide', 'key', 'account', 'cash', 'defense', 'court', 'end',
 ]
 
+/** Фазы, где игрок только смотрит. */
+const WATCH: Phase[] = ['prologue', 'hunt:target3', 'court']
+
 /** Решения, которые при таких ответах не задаются. */
 export function skipped(p: Phase, c: GameState['choices']): boolean {
   // Ключ на входящие не показывает вывод, поэтому новый счёт нужен только после полного.
@@ -110,7 +113,7 @@ export function act(s: GameState, a: Action, d: GameData): { state: GameState; e
   const advance = () => go(ORDER.slice(ORDER.indexOf(next.phase) + 1).find((p) => !skipped(p, next.choices))!)
 
   const target = targetOf(s.phase)
-  if (a.type === 'continue' && ['prologue', 'hunt:target3', 'court'].includes(s.phase)) advance()
+  if (a.type === 'continue' && WATCH.includes(s.phase)) advance()
   else if (a.type === 'choose' && isDecision(s.phase) && Object.hasOwn(DECISIONS[s.phase].options, a.option)) {
     next.choices[s.phase] = a.option
     events.push({ type: 'chose', decision: s.phase, option: a.option })
@@ -229,7 +232,7 @@ export function view(s: GameState, d: GameData): View {
           options: Object.entries(DECISIONS[s.phase].options).map(([id, text]) => ({ id, text })),
         }
       : null,
-    canContinue: ['prologue', 'hunt:target3', 'court'].includes(s.phase),
+    canContinue: WATCH.includes(s.phase),
     trust: trustOf(s),
     progress: hunting ? null : progress(s, d),
     disputes: s.phase === 'defense' ? disputable(s, d).map(({ id, text, a, b }) => ({ id, text, a, b })) : [],

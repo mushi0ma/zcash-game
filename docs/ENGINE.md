@@ -6,7 +6,7 @@
 import { loadData } from './web/data.ts'
 import { act, newGame, restore, view } from './game/engine.ts'
 
-const data = await loadData()             // или loadData({ full, incoming }) с ключами
+const data = await loadData()             // или loadData({ full, incoming }) с ключами, негодный ключ даст ошибку здесь
 let state = restore(localStorage.save ?? '') ?? newGame()
 
 const v = view(state, data)               // что показать сейчас

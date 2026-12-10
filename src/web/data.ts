@@ -19,27 +19,34 @@ async function get(url: URL): Promise<string> {
   return r.text()
 }
 
+const PREFIX: Record<KeyKind, string> = { full: 'uviewtest1', incoming: 'uivktest1' }
+
 /**
  * keys: тестовые viewing key игрока. С ними расшифровка идёт по-настоящему, прямо в браузере.
  * Для этого нужен собранный модуль: pnpm wasm.
+ * Негодный ключ бросает ошибку здесь, а не посреди суда.
  * Без ключей берётся сохранённая расшифровка: интерфейс обязан это написать, поле live для этого.
  */
 export async function loadData(keys?: Record<KeyKind, string>): Promise<GameData & { live: boolean }> {
   const [steps, txids, ledger, cast, saved] = (
     await Promise.all([FILES.steps, FILES.txids, FILES.ledger, FILES.cast, FILES.saved].map(get))
   ).map((x) => JSON.parse(x))
-  const raw = keys ? await get(RAW) : ''
-  if (keys && !REVEAL) throw new Error('модуль расшифровки не собран: pnpm wasm')
-  const reveal = keys ? await REVEAL() : null
-  await reveal?.default()
-  const open = new Map<KeyKind, Disclosure>()
+  const open: Record<KeyKind, Disclosure> = saved
+  if (keys) {
+    if (!REVEAL) throw new Error('модуль расшифровки не собран: pnpm wasm')
+    const [reveal, raw] = await Promise.all([REVEAL(), get(RAW)])
+    await reveal.default()
+    for (const kind of ['full', 'incoming'] as const) {
+      const key = keys[kind].trim()
+      if (!key.startsWith(PREFIX[kind])) throw new Error(`ключ ${kind}: нужен ${PREFIX[kind]}…`)
+      open[kind] = JSON.parse(reveal.disclose(key, raw))
+      if (!open[kind].transparentAddresses.includes(cast.player_main.taddrs[0])) throw new Error(`ключ ${kind}: он не от кошелька игрока`)
+    }
+  }
 
   return {
     steps, txids, ledger, cast,
     live: !!keys,
-    disclose(kind) {
-      if (!open.has(kind)) open.set(kind, keys && reveal ? JSON.parse(reveal.disclose(keys[kind], raw)) : saved[kind])
-      return open.get(kind)!
-    },
+    disclose: (kind) => open[kind],
   }
 }

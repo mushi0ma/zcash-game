@@ -11,6 +11,8 @@
 
 Имена: "damir" это shielded-адрес, "damir:t" прозрачный, "player_main:t2" второй прозрачный.
 Каталог кошелька лежит ВНЕ репозитория: $VK_WALLETS или папка wallets рядом с game.
+Новый кошелёк (W это этот каталог), первый счёт обязательно treasury:
+  mkdir -m 700 W && zcash-devtool wallet -w W/world init --name treasury -i W/identity.age.txt -n test
 """
 import json, os, re, sqlite3, subprocess, sys, time, uuid
 from decimal import Decimal
@@ -32,7 +34,15 @@ def run(*a, inp=None):
 
 
 def acc():
-    return json.loads((W / "accounts.json").read_text())
+    f = W / "accounts.json"
+    return json.loads(f.read_text()) if f.exists() else {}  # в новой папке счетов ещё нет
+
+
+def private(f, text):
+    """Записать файл с ключами так, чтобы читал его только владелец."""
+    f.touch(0o600)
+    f.chmod(0o600)  # touch не меняет права, если файл уже был
+    f.write_text(text)
 
 
 def zat(taz):
@@ -78,12 +88,11 @@ def account(*names):
             "uuid": u, "index": int(re.search(r"Account index: (\d+)", block)[1]), "ua": ua,
             "orchard": re.search(r"utest1\w+", z)[0], "taddrs": [t for t, in ts],
             "ufvk": re.search(r"UFVK: (\S+)", block)[1], "uivk": re.search(r"UIVK: (\S+)", block)[1]}
-    (W / "accounts.json").write_text(json.dumps(out, indent=1))
+    private(W / "accounts.json", json.dumps(out, indent=1))
+    (W / "keys").mkdir(mode=0o700, exist_ok=True)
     for n, v in out.items():
         for kind in ("ufvk", "uivk"):
-            f = W / "keys" / f"{n}.{kind}"
-            f.touch(0o600)
-            f.write_text(v[kind])
+            private(W / "keys" / f"{n}.{kind}", v[kind])
 
 
 def fund(src, *pairs):
@@ -122,6 +131,11 @@ def tkey(name):
     return path, re.search(r"Public key: ([0-9a-f]{66})", out)[1]
 
 
+def fee(coins):
+    """Комиссия перевода t→t с двумя выходами (ZIP 317)."""
+    return 5_000 * max(2, coins)
+
+
 def tsend(src, dst, taz):
     sync()
     srcs = src.split("+")
@@ -131,16 +145,15 @@ def tsend(src, dst, taz):
     everything = taz == "all" or len(srcs) > 1  # несколько адресов: тратим всё, чтобы входы точно смешались
     for s, (_, pub) in zip(srcs, keys):
         for txid, n, val in utxos(target(s)):
-            if not everything and total >= zat(taz) + 20_000:
+            # запас сверх комиссии, чтобы сдача не вышла пылью
+            if not everything and total >= zat(taz) + fee(len(coins)) + 10_000:
                 break
             coins.append({"txid": txid, "out_index": n, "pubkey": pub})
             total += val
-    fee = 5_000 * max(2, len(coins))
-    if taz == "all":
-        taz = str(Decimal(total - fee) / 10**8)
-    if total < zat(taz) + fee:
+    value = total - fee(len(coins)) if taz == "all" else zat(taz)
+    if value <= 0 or total < value + fee(len(coins)):
         sys.exit(f"{src}: не хватает прозрачных монет ({total})")
-    req = f"zcash:{target(dst)}?amount={Decimal(taz).normalize():f}"
+    req = f"zcash:{target(dst)}?amount={Decimal(value) / 10**8:f}"
     p = run("pczt", "-w", WORLD, "pay-manual", "--coins", json.dumps(coins),
             "--payment-request", req, "--change-address", target(srcs[0]))
     for path, _ in keys:

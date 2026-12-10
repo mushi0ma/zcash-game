@@ -1,13 +1,13 @@
 // Следствие и суд. Обвинения не прописаны руками: каждое это цепочка в графе.
 
-import { addrId, buildGraph, KEY_OWNER, personId, trace } from '../core/graph.ts'
+import { addrId, KEY_OWNER, personId, trace } from '../core/graph.ts'
 import { withTxs } from '../core/story.ts'
 import type { CaseFile, Graph, NodeId } from '../core/types.ts'
 import {
   CHARGES, DECISIONS, DISPUTE, EVIDENCE, PROVEN, SUSPECTED,
   type ChargeId, type DecisionId, type EndingId,
 } from './content.ts'
-import { skipped, stepsOf, trustOf, type GameData, type GameState } from './engine.ts'
+import { graphOf, skipped, stepsOf, trustOf, type GameData, type GameState } from './engine.ts'
 
 const PLAYER = personId('player')
 const EPS = 1e-9
@@ -149,7 +149,7 @@ function evidence(s: GameState, d: GameData, withKey: boolean): CaseFile {
 }
 
 const damirWeight = (s: GameState) => (trustOf(s) < EVIDENCE.angryBelow ? EVIDENCE.damirAngry : EVIDENCE.damir)
-const graph = (s: GameState, d: GameData, file: CaseFile) => buildGraph(withTxs(stepsOf(s, d), d.txids, d.ledger), file)
+const graph = (s: GameState, d: GameData, file: CaseFile) => graphOf(stepsOf(s, d), file, d)
 
 function fromVictims(g: Graph, d: GameData, to: NodeId) {
   return ['target1', 'target2']
@@ -221,8 +221,17 @@ export interface Lesson {
  * и берём те, что легче и отличаются наименьшим числом решений. Защиту не учитываем:
  * в другом прохождении были бы другие улики.
  */
-export function lessons(state: GameState, d: GameData): Lesson[] {
-  const s = { ...state, dispute: null }
+export function lessons(s: GameState, d: GameData): Lesson[] {
+  // Перебор занимает больше кадра, а экран может спрашивать view() часто.
+  const done = known.get(d) ?? new Map<string, Lesson[]>()
+  known.set(d, done)
+  const key = JSON.stringify([s.choices, s.wrong])
+  if (!done.has(key)) done.set(key, findLessons({ ...s, dispute: null }, d))
+  return done.get(key)!
+}
+const known = new WeakMap<GameData, Map<string, Lesson[]>>()
+
+function findLessons(s: GameState, d: GameData): Lesson[] {
   const actual = judge(s, d).years
   const found = new Map<string, Lesson>()
   for (const choices of complete({})) {
