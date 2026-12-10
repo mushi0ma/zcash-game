@@ -1,5 +1,6 @@
 node_modules/
 dist/
+src/reveal/
 target/
 # секреты testnet-кошельков живут вне репозитория, это страховка
 *.age.txt
