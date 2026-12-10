@@ -1,0 +1,93 @@
+{
+  "target2_decoy": {
+    "taddrs": [
+      "tmTFFfMVShUA9kieHEt85MqWgRoqze4swQB"
+    ],
+    "shielded": "utest1pmy95j6w4ykykdngd6qs4kwex9p396wcu6av769k020jk90tvn8d0z2dw00pxtqnv27jgzullcy8r8fkmeuz8yhzd5wfw8ufkvnkm4ef"
+  },
+  "target2_supplier": {
+    "taddrs": [
+      "tmCJdSWDJXaPKZhSrEQiAp4UTruE9KFz2EP"
+    ],
+    "shielded": "utest1zc3yxchz6axhfnlcjd6caugkxprz08lnpw9cudvk3dwynguns3lzf5arvg4cxrezt6ckxtq937gzpnwqa7wnkveqwvy02hjvvutwjlq0"
+  },
+  "target1": {
+    "taddrs": [
+      "tmVsLUVW4Aw5wbnhzYpiUZaugqd2o39tvid"
+    ],
+    "shielded": "utest19p78w9ly0wfkgrlm5r2xg8z5v6v00rx9sclj643gk6chgpsaugrhw6hw09agj7xqvfdkvm47ltukw0k8a34r5mlwgxxt0jf83qekqkju"
+  },
+  "treasury": {
+    "taddrs": [
+      "tmAipxmo87ryddRKzajW3Xvqr7VUbGpnZbW"
+    ],
+    "shielded": "utest1ecjcw9nzy80uhnzgc2afk8hrw3wje86gmdprylyawdkdtz64m2g65cxjhw3ku5gppt52utk0sskhe2skrzwv8n054zcn3wrqgctlu9mt"
+  },
+  "drop": {
+    "taddrs": [
+      "tmBkm2X7VyiMpBZgCKbqtK52Tp49Qiyox8x"
+    ],
+    "shielded": "utest1qu9eursdv6f3cfxq8665py2h3q04p0gl88h8kng2mypsvdymzcw239j9a8nhzexzgvy28l4x798z6g3w9a2909y8ykg463eh8g2gg0xl"
+  },
+  "target2_b": {
+    "taddrs": [
+      "tmXMoCbzqCDD9QiBFvmxBdfNasYjqjkHz8L"
+    ],
+    "shielded": "utest1s7fnackhsazj8acwxt3f2xsf0ucd7u4ygncjenrjqwkhs39wken6gng3m9sxjlshp7t4w08mzykx6v2a2ua6l80n9q53ld0rkydqy349"
+  },
+  "target1_shop": {
+    "taddrs": [
+      "tmMDaJ9tPCHtHg2Hawq6uWwN9KrUQK8VzKc"
+    ],
+    "shielded": "utest1vxa8lx73yfxl4r4s36fkh78x0vq8x57hzp57erm6msdfx76u5940y4h29ljme8l6a75fw0xysxgg5dfyf3ms82sca93vgspu5gpkrlxn"
+  },
+  "target3": {
+    "taddrs": [
+      "tmDtzA82kX3dW3TxbmcADwBV5wzJUcdFLQ7"
+    ],
+    "shielded": "utest10e7rg9ck2f0dh5hkrernerelxcg4fy0965cl7g0pj2j8lf7ztxglwc2n9cdxap7f3z5xt4cryvyp4tkur0x9q8rc0qwylr9xxg60aqx0"
+  },
+  "player_new": {
+    "taddrs": [
+      "tmTRhNe6sthZpFojnwDpDkWjqXg77e7dLg7"
+    ],
+    "shielded": "utest1fuu0mq6fhqs8w4xyr8cwsmnc9f32wkfvp7h3cs4tw4stkf9uuah0ajn7cy7rjl07exvpec9fmnyfggns0fkzw728k6pk0y9e7yy6jef8"
+  },
+  "exchange": {
+    "taddrs": [
+      "tmDss2VEKdQPvvimMQy24UoPtUTmzZemEH1"
+    ],
+    "shielded": "utest13twpguk26dyu36rcagvgzyl38s36y7xvydyjl6uxq2d38vuf5x8dwfg2gvgqw2jlt43ch0pm57pclcfpmnaz5cre7rffgwj06qts65ex"
+  },
+  "target1_supplier": {
+    "taddrs": [
+      "tmRUYqYA8ru5sjJghAWTarVf1w9ADyrMzFC"
+    ],
+    "shielded": "utest1evaerldydxdt2xhy4ce0jtygk7j3vvaw8l60x7x7t36644lelxt2fu2uc0eh424u6fy9qr3y02zxfqf6tvjqu88gngwsz6d58vgjgv9u"
+  },
+  "damir": {
+    "taddrs": [
+      "tmAFJrE55GPYheRz9CwzwYYGRxq3JXAoD2q"
+    ],
+    "shielded": "utest19spq3dcgpakdrjltqhg23r02m9df790w8x5v039e60la9yjw0x9rwx5alt5k97663ly4gd73haw950w6sr8kxsj2u7c6g43fn52egc50"
+  },
+  "player_main": {
+    "taddrs": [
+      "tmQMeZGfgxBZfFwF132Tr6uAZXE37t9ZKm9",
+      "tmPJkQFaYrkRB4z4LofZumyYoQ3EL48vjb6"
+    ],
+    "shielded": "utest1nkt647wmqg0mkp22l7jhne3jrs5vzc4mg2apmtrpp9lcak5aqns45ahmq8p6lqu2d3qzr7upr6awz9r34tdp95xmav308yjwlgskz6vv"
+  },
+  "target2": {
+    "taddrs": [
+      "tmS72WBop8tr4mSET662h1vfZP6DmQQFS9W"
+    ],
+    "shielded": "utest12mhu0r50y0akdg24kh2q206vpmwn7ylv9mn9lc99c7z3npgqmddydh98ur64w8ujlajwp2zned7jww8kjq782fkay33fhwvdf598f9lh"
+  },
+  "target2_tax": {
+    "taddrs": [
+      "tmNv6SGaZBojfhAX4EzbKbw8Q7EUGnnogmH"
+    ],
+    "shielded": "utest1nsvkgeqvkup559hh3ppvtcregqc7wm67qs00yzfcg7r8gzyuuq6er6w0qtmmsfrsfcdqk97a5ssmkvf93jtxatjzlg0r9udw5ufw7m7h"
+  }
+}
