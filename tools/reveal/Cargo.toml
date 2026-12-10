@@ -1,0 +1,46 @@
+[package]
+name = "reveal"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+anyhow = "1"
+hex = "0.4"
+orchard = { version = "0.16", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+transparent = { package = "zcash_transparent", version = "0.11", features = ["transparent-inputs"] }
+zcash_keys = { version = "0.17", features = ["orchard", "transparent-inputs"] }
+zcash_note_encryption = "0.5.1"
+zcash_primitives = { version = "0.31", default-features = false }
+zcash_protocol = "0.11"
+zip32 = "0.3"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.129"
+# Генератор случайных чисел тянут зависимости; в браузере ему нужен явный источник.
+getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+
+[patch.crates-io]
+equihash = { git = "https://github.com/zcash/librustzcash.git", rev = "e5915cc157198d5eaa22a71222129a1eca3645bf" }
+pczt = { git = "https://github.com/zcash/librustzcash.git", rev = "e5915cc157198d5eaa22a71222129a1eca3645bf" }
+zcash_address = { git = "https://github.com/zcash/librustzcash.git", rev = "e5915cc157198d5eaa22a71222129a1eca3645bf" }
+zcash_client_backend = { git = "https://github.com/zcash/librustzcash.git", rev = "e5915cc157198d5eaa22a71222129a1eca3645bf" }
+zcash_encoding = { git = "https://github.com/zcash/librustzcash.git", rev = "e5915cc157198d5eaa22a71222129a1eca3645bf" }
+zcash_keys = { git = "https://github.com/zcash/librustzcash.git", rev = "e5915cc157198d5eaa22a71222129a1eca3645bf" }
+zcash_primitives = { git = "https://github.com/zcash/librustzcash.git", rev = "e5915cc157198d5eaa22a71222129a1eca3645bf" }
+zcash_proofs = { git = "https://github.com/zcash/librustzcash.git", rev = "e5915cc157198d5eaa22a71222129a1eca3645bf" }
+zcash_protocol = { git = "https://github.com/zcash/librustzcash.git", rev = "e5915cc157198d5eaa22a71222129a1eca3645bf" }
+zcash_transparent = { git = "https://github.com/zcash/librustzcash.git", rev = "e5915cc157198d5eaa22a71222129a1eca3645bf" }
+zip321 = { git = "https://github.com/zcash/librustzcash.git", rev = "e5915cc157198d5eaa22a71222129a1eca3645bf" }

@@ -1,0 +1,41 @@
+// Загрузка данных в браузере. Пути через import.meta.url: сборщик сам положит файлы в dist.
+import init, { disclose } from '../reveal/reveal.js'
+import type { Disclosure } from '../core/types.ts'
+import type { GameData, KeyKind } from '../game/engine.ts'
+
+const FILES = {
+  steps: new URL('../../data/scenario.json', import.meta.url),
+  txids: new URL('../../data/txids.json', import.meta.url),
+  ledger: new URL('../../data/ledger.json', import.meta.url),
+  cast: new URL('../../data/cast.json', import.meta.url),
+  saved: new URL('../../data/disclosures.json', import.meta.url),
+}
+const RAW = new URL('../../data/raw.json', import.meta.url)
+
+async function get(url: URL): Promise<string> {
+  const r = await fetch(url)
+  if (!r.ok) throw new Error(`${url.pathname}: ${r.status}`)
+  return r.text()
+}
+
+/**
+ * keys: тестовые viewing key игрока. С ними расшифровка идёт по-настоящему, прямо в браузере.
+ * Без них берётся сохранённая расшифровка: интерфейс обязан это написать, поле live для этого.
+ */
+export async function loadData(keys?: Record<KeyKind, string>): Promise<GameData & { live: boolean }> {
+  const [steps, txids, ledger, cast, saved] = (
+    await Promise.all([FILES.steps, FILES.txids, FILES.ledger, FILES.cast, FILES.saved].map(get))
+  ).map((x) => JSON.parse(x))
+  const raw = keys ? await get(RAW) : ''
+  if (keys) await init()
+  const open = new Map<KeyKind, Disclosure>()
+
+  return {
+    steps, txids, ledger, cast,
+    live: !!keys,
+    disclose(kind) {
+      if (!open.has(kind)) open.set(kind, keys ? JSON.parse(disclose(keys[kind], raw)) : saved[kind])
+      return open.get(kind)!
+    },
+  }
+}

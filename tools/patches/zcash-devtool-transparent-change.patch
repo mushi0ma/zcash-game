@@ -1,0 +1,31 @@
+diff --git a/src/commands/pczt/pay_manual.rs b/src/commands/pczt/pay_manual.rs
+index 0e8e4db..3d66b85 100644
+--- a/src/commands/pczt/pay_manual.rs
++++ b/src/commands/pczt/pay_manual.rs
+@@ -14,8 +14,8 @@ use zcash_client_backend::{
+     data_api::anchor_retention::{AnchorRetentionInterval, PoolMigrationParams},
+     data_api::{ChangeReceivers, TransparentChangeKind},
+     fees::{
+-        ChangeError, ChangeStrategy as _, DustOutputPolicy, orchard::EmptyBundleView,
+-        zip317::SingleOutputChangeStrategy,
++        ChangeError, ChangeStrategy as _, DustOutputPolicy, TransparentChangePolicy,
++        orchard::EmptyBundleView, zip317::SingleOutputChangeStrategy,
+     },
+     proto::service::{ChainSpec, TxFilter},
+ };
+@@ -158,7 +158,14 @@ impl Command {
+             None,
+             ShieldedPool::Orchard,
+             DustOutputPolicy::default(),
+-        );
++        )
++        // A fully transparent payment returns its change to the named transparent address.
++        .with_transparent_change_policy(match change_address {
++            Address::Transparent(_) | Address::Tex(_) => {
++                TransparentChangePolicy::TransparentChangeAllowed
++            }
++            _ => TransparentChangePolicy::ShieldChange,
++        });
+ 
+         let outputs = payment_request
+             .payments()

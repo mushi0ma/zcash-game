@@ -1,0 +1,21 @@
+{
+  "name": "viewing-key",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "play": "node src/cli/play.ts",
+    "test": "node --test",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "typescript": "^5.9",
+    "vite": "^8.4.2"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

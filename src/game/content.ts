@@ -1,0 +1,104 @@
+// Настройки игры: кого грабим, что выбираем, сколько весят улики.
+// Тексты здесь рабочие, чтобы движком можно было пользоваться. Их заменит сценарист.
+
+export type TargetId = 'target1' | 'target2' | 'target3'
+export type DecisionId = 'receive' | 'dest' | 'hide' | 'key' | 'account' | 'cash'
+
+export const TARGETS: Record<TargetId, { name: string; intel: string; robbable: boolean }> = {
+  target1: { name: 'Цель 1', intel: 'Адрес висит на сайте, один кошелёк на всё.', robbable: true },
+  target2: { name: 'Цель 2', intel: 'Платит с разных адресов. Часть из них его собственные.', robbable: true },
+  target3: { name: 'Цель 3', intel: 'На сайте только shielded-адрес.', robbable: false },
+}
+
+export const DECISIONS: Record<DecisionId, { question: string; options: Record<string, string> }> = {
+  receive: {
+    question: 'Куда принять деньги второй жертвы?',
+    options: { same: 'На тот же адрес', fresh: 'На новый адрес' },
+  },
+  dest: {
+    question: 'Через кого выводить?',
+    options: { drop: 'Через дропа', exchange: 'На свой счёт на бирже' },
+  },
+  hide: {
+    question: 'Что делать с деньгами?',
+    options: {
+      public: 'Перевести открыто, прямо сейчас',
+      together: 'Спрятать всё одной операцией',
+      separate: 'Прятать каждую сумму отдельно',
+    },
+  },
+  key: {
+    question: 'Дамир просит viewing key.',
+    options: { full: 'Дать полный ключ', incoming: 'Дать ключ только на входящие', refuse: 'Отказать' },
+  },
+  account: {
+    question: 'Ключ не отозвать. Завести новый счёт?',
+    options: { stay: 'Остаться на старом', move: 'Перевести всё на новый' },
+  },
+  cash: {
+    question: 'Как выводить?',
+    options: { now: 'Всё сразу', later: 'Разными суммами, неделями' },
+  },
+}
+
+export const TRUST = {
+  start: 50,
+  wrongGuess: -10,
+  full: 30,
+  incoming: -5,
+  refuse: -30,
+  /** Полный ключ показывает и исходящие: Дамир увидит, что счёт опустел. */
+  sawMove: -50,
+}
+
+/** Вес улик в суде. Это баланс игры, а не судебная практика. */
+export const EVIDENCE = {
+  /** Переписка с жертвой. Каждая ошибка при атаке оставляет лишние следы. */
+  letters: 0.5,
+  lettersPerMistake: 0.1,
+  lettersMax: 0.7,
+  /** Показания Дамира о первом адресе: злой Дамир рассказывает подробнее. */
+  damir: 0.5,
+  damirAngry: 0.75,
+  angryBelow: 40,
+  exchange: 0.95,
+  dropIdentity: 0.9,
+  /** Дроп даёт показания, только если следствие до него дошло. */
+  dropTestimony: 0.6,
+  dropFoundAt: 0.4,
+}
+
+/** Насколько возражение ослабляет улику. Защита оспаривает одну. */
+export const DISPUTE = {
+  letters: 0.5,
+  /** Дамир сам под следствием и выгораживает себя. */
+  damir: 0.4,
+  drop: 0.5,
+  /** Похожие суммы бывают и у чужих людей. */
+  amount: 0.5,
+  /** Документы биржи, общий вход и переданный ключ оспорить почти нельзя. */
+  exchange: 0.1,
+  commonInput: 0.1,
+  keyOwner: 0.1,
+  /** Отрицал то, что ключ уже показал: прибавка к сроку. */
+  caughtYears: 1,
+}
+
+export const PROVEN = 0.7
+export const SUSPECTED = 0.4
+
+export type ChargeId = 'fraud1' | 'fraud2' | 'laundering' | 'group'
+export const CHARGES: Record<ChargeId, { name: string; years: number }> = {
+  fraud1: { name: 'Мошенничество, эпизод 1', years: 2 },
+  fraud2: { name: 'Мошенничество, эпизод 2', years: 2 },
+  laundering: { name: 'Отмывание', years: 4 },
+  group: { name: 'Сговор', years: 1 },
+}
+
+export type EndingId = 'full' | 'partial' | 'closed' | 'needless'
+export const ENDINGS: Record<EndingId, string> = {
+  full: 'Ключ раскрыл всё.',
+  partial: 'Ключ открыл только часть.',
+  closed: 'Ключа нет, деньги так и не нашли.',
+  needless: 'Ключ не понадобился: хватило того, что было открыто.',
+}

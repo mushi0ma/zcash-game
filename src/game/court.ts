@@ -1,0 +1,248 @@
+// Следствие и суд. Обвинения не прописаны руками: каждое это цепочка в графе.
+
+import { addrId, buildGraph, KEY_OWNER, personId, trace } from '../core/graph.ts'
+import { withTxs } from '../core/story.ts'
+import type { CaseFile, Graph, NodeId } from '../core/types.ts'
+import {
+  CHARGES, DECISIONS, DISPUTE, EVIDENCE, PROVEN, SUSPECTED,
+  type ChargeId, type DecisionId, type EndingId,
+} from './content.ts'
+import { skipped, stepsOf, trustOf, type GameData, type GameState } from './engine.ts'
+
+const PLAYER = personId('player')
+const EPS = 1e-9
+const DROP_TALKED = 'Показания дропа'
+const DAMIR_TALKED = 'Показания Дамира'
+const LETTERS = ['Переписка с первой жертвой', 'Переписка со второй жертвой']
+
+export interface Charge {
+  id: ChargeId
+  name: string
+  confidence: number
+  status: 'proven' | 'suspected' | 'none'
+  /** Цепочка узлов, которую стоит подсветить на графе. */
+  path: NodeId[]
+}
+
+export interface Verdict {
+  charges: Charge[]
+  years: number
+  money: {
+    /** Украдено у жертв. */
+    stolen: number
+    /** Дошло до точки вывода. Кто выводит неделями, успевает вывести не всё. */
+    out: number
+    /** Следствие доказало, куда ушли деньги. */
+    found: boolean
+  }
+  /** Защита отрицала то, что ключ уже показал. Срок вырос. */
+  caught: boolean
+  ending: EndingId
+}
+
+/** Улика, которую можно оспорить. a и b это связь на графе. */
+export interface Dispute {
+  id: string
+  text: string
+  a: NodeId
+  b: NodeId
+}
+
+/** Как далеко продвинулся AQYL, пока ещё не знает имени. Все числа от 0 до 1. */
+export interface Progress {
+  /** Оба эпизода сделал один человек. */
+  linked: number
+  /** Деньги жертв прослежены до точки вывода. */
+  traced: number
+  /** Владелец денег назван по имени. */
+  named: number
+}
+
+export function progress(s: GameState, d: GameData): Progress {
+  const g = graph(s, d, policeFile(d))
+  const [first, second] = d.cast.player_main.taddrs.map(addrId)
+  const exit = s.choices.dest && addrId(d.cast[s.choices.dest].taddrs[0])
+  const meet = trace(g, first, second).confidence
+  return {
+    // На новом адресе эпизоды связывает общая транзакция или общая точка вывода.
+    linked: s.choices.receive === 'same' ? 1 : Math.max(meet, exit ? trace(g, first, exit).confidence * trace(g, second, exit).confidence : 0),
+    traced: exit ? fromVictims(g, d, exit).confidence : 0,
+    named: fromVictims(g, d, PLAYER).confidence,
+  }
+}
+
+/** Что следствие знает во втором акте: заявления жертв, данные биржи и банка. */
+export function policeFile(d: GameData): CaseFile {
+  const claim = (person: string, address: string, weight: number, source: string) => ({
+    a: personId(person), b: addrId(address), weight, source,
+  })
+  return {
+    claims: [
+      claim('target1', d.cast.target1.taddrs[0], 1, 'Заявление потерпевшего'),
+      claim('target2', d.cast.target2.taddrs[0], 1, 'Заявление потерпевшего'),
+      claim('player', d.cast.exchange.taddrs[0], EVIDENCE.exchange, 'Данные биржи'),
+      claim('drop', d.cast.drop.taddrs[0], EVIDENCE.dropIdentity, 'Данные биржи'),
+    ],
+    keys: [],
+    refutations: [],
+  }
+}
+
+/** Материалы суда вместе с тем, что оспорила защита. */
+export function courtFile(s: GameState, d: GameData, withKey: boolean): CaseFile {
+  const file = evidence(s, d, withKey)
+  const x = s.dispute === null ? undefined : disputable(s, d).find((x) => x.id === s.dispute)
+  if (x && x.result !== 'caught') file.refutations.push({ a: x.a, b: x.b, against: x.text, weight: x.strength })
+  return file
+}
+
+/** Что может оспорить защита и чем это кончится. Исход игроку заранее не показываем. */
+export function disputable(s: GameState, d: GameData): (Dispute & { strength: number; result: 'ok' | 'weak' | 'caught' })[] {
+  const g = graph(s, d, evidence(s, d, true))
+  const mine = new Set(d.cast.player_main.taddrs.map(addrId))
+  const used = new Set(g.payments.flatMap((p) => [p.from, p.to]))
+  // Только то, что показал ключ: без показаний и совпадений.
+  const byKey: Graph = { ...g, links: g.links.filter((l) => l.reasons.some((r) => r.rule === 'viewing-key' || r.text === KEY_OWNER)) }
+  const shown = (n: NodeId) => n === PLAYER || trace(byKey, PLAYER, n).confidence > 0
+
+  const strengthOf = (rule: string, text: string): number | null => {
+    if (rule === 'amount-match') return DISPUTE.amount
+    if (rule === 'common-input') return DISPUTE.commonInput
+    if (text === KEY_OWNER) return DISPUTE.keyOwner
+    if (LETTERS.includes(text)) return DISPUTE.letters
+    if (text === DAMIR_TALKED) return DISPUTE.damir
+    if (text === DROP_TALKED) return DISPUTE.drop
+    return rule === 'claim' ? DISPUTE.exchange : null
+  }
+  return g.links.flatMap((l) => {
+    const about = [l.a, l.b].includes(PLAYER)
+      ? [l.a, l.b].some((n) => used.has(n) || n.startsWith('wallet:'))
+      : l.reasons.some((r) => r.rule === 'amount-match') || mine.has(l.a) || mine.has(l.b)
+    return l.reasons.flatMap((r) => {
+      const strength = about ? strengthOf(r.rule, r.text) : null
+      if (strength === null) return []
+      const caught = r.text !== KEY_OWNER && shown(l.a) && shown(l.b)
+      return [{ id: `${r.text}|${l.a}|${l.b}`, text: r.text, a: l.a, b: l.b, strength, result: caught ? 'caught' as const : strength < 0.3 ? 'weak' as const : 'ok' as const }]
+    })
+  })
+}
+
+/** Переписка, показания Дамира и дропа и, если отдан, viewing key. */
+function evidence(s: GameState, d: GameData, withKey: boolean): CaseFile {
+  const file = policeFile(d)
+  const [first, second] = d.cast.player_main.taddrs
+  const letters = (wrong: string[]) => Math.min(EVIDENCE.lettersMax, EVIDENCE.letters + wrong.length * EVIDENCE.lettersPerMistake)
+  const say = (b: string, weight: number, source: string, a = PLAYER) => file.claims.push({ a, b: addrId(b), weight, source })
+
+  say(first, letters(s.wrong.target1), LETTERS[0])
+  say(s.choices.receive === 'fresh' ? second : first, letters(s.wrong.target2), LETTERS[1])
+  say(first, damirWeight(s), DAMIR_TALKED)
+  say(d.cast.damir.shielded, 1, 'Дамир назвал свой адрес', personId('damir'))
+
+  const drop = d.cast.drop.taddrs[0]
+  if (s.choices.dest === 'drop' && fromVictims(graph(s, d, file), d, addrId(drop)).confidence >= EVIDENCE.dropFoundAt)
+    say(drop, EVIDENCE.dropTestimony, DROP_TALKED)
+
+  if (withKey && (s.choices.key === 'full' || s.choices.key === 'incoming'))
+    file.keys.push({ person: 'player', disclosure: d.disclose(s.choices.key) })
+  return file
+}
+
+const damirWeight = (s: GameState) => (trustOf(s) < EVIDENCE.angryBelow ? EVIDENCE.damirAngry : EVIDENCE.damir)
+const graph = (s: GameState, d: GameData, file: CaseFile) => buildGraph(withTxs(stepsOf(s, d), d.txids, d.ledger), file)
+
+function fromVictims(g: Graph, d: GameData, to: NodeId) {
+  return ['target1', 'target2']
+    .map((v) => trace(g, addrId(d.cast[v].taddrs[0]), to))
+    .reduce((a, b) => (b.confidence > a.confidence ? b : a))
+}
+
+function charges(s: GameState, d: GameData, file: CaseFile): Charge[] {
+  const g = graph(s, d, file)
+  const charge = (id: ChargeId, confidence: number, path: NodeId[]): Charge => ({
+    id, name: CHARGES[id].name, confidence, path,
+    status: confidence >= PROVEN - EPS ? 'proven' : confidence >= SUSPECTED - EPS ? 'suspected' : 'none',
+  })
+  const fraud = (id: ChargeId, victim: string) => {
+    const t = trace(g, addrId(d.cast[victim].taddrs[0]), PLAYER)
+    return charge(id, t.confidence, t.path)
+  }
+
+  // Отмывание: деньги жертв дошли до точки вывода, и отправил их туда игрок.
+  const exit = s.choices.dest ? addrId(d.cast[s.choices.dest].taddrs[0]) : null
+  const money = exit ? fromVictims(g, d, exit) : { confidence: 0, path: [] }
+  const hand = exit ? trace(g, PLAYER, exit) : { confidence: 0, path: [] }
+
+  // Сговор: показания Дамира и найденного дропа, плюс перевод Дамиру, если ключ его открыл.
+  const share = trace(g, PLAYER, addrId(d.cast.damir.shielded))
+  const word = (source: string) => {
+    const c = file.claims.find((c) => c.source === source)
+    return c ? c.weight * file.refutations.reduce((k, r) => (r.against === source ? k * (1 - r.weight) : k), 1) : 0
+  }
+  const silence = (1 - word(DAMIR_TALKED)) * (1 - word(DROP_TALKED))
+
+  return [
+    fraud('fraud1', 'target1'),
+    fraud('fraud2', 'target2'),
+    charge('laundering', money.confidence * hand.confidence, money.path),
+    charge('group', 1 - silence * (1 - share.confidence), share.path),
+  ]
+}
+
+export function judge(s: GameState, d: GameData): Verdict {
+  const list = charges(s, d, courtFile(s, d, true))
+  const caught = s.dispute !== null && disputable(s, d).some((x) => x.id === s.dispute && x.result === 'caught')
+  const years = list.reduce((n, c) => n + (c.status === 'proven' ? CHARGES[c.id].years : 0), 0) + (caught ? DISPUTE.caughtYears : 0)
+  const laundering = (l: Charge[]) => l.find((c) => c.id === 'laundering')!.status === 'proven'
+  const money = { ...flows(s, d), found: laundering(list) }
+
+  const keyGiven = s.choices.key !== 'refuse'
+  const ending: EndingId = laundering(charges(s, d, courtFile(s, d, false)))
+    ? 'needless'
+    : laundering(list) ? 'full' : keyGiven ? 'partial' : 'closed'
+  return { charges: list, years, money, caught, ending }
+}
+
+function flows(s: GameState, d: GameData) {
+  const txs = withTxs(stepsOf(s, d), d.txids, d.ledger)
+  const paid = (to: string[]) => txs.flatMap((t) => t.vout).reduce((n, o) => n + (o.address && to.includes(o.address) ? o.value : 0), 0)
+  return { stolen: paid(d.cast.player_main.taddrs), out: s.choices.dest ? paid(d.cast[s.choices.dest].taddrs) : 0 }
+}
+
+export interface Lesson {
+  /** Одно решение или связка, если по отдельности они ничего не меняют. */
+  decisions: { id: DecisionId; chosen: string }[]
+  /** До скольких лет меньше дали бы другие ответы, если дальше играть удачно. */
+  yearsSaved: number
+}
+
+/**
+ * Какие решения подвели игрока: сравниваем приговор со всеми другими прохождениями
+ * и берём те, что легче и отличаются наименьшим числом решений. Защиту не учитываем:
+ * в другом прохождении были бы другие улики.
+ */
+export function lessons(state: GameState, d: GameData): Lesson[] {
+  const s = { ...state, dispute: null }
+  const actual = judge(s, d).years
+  const found = new Map<string, Lesson>()
+  for (const choices of complete({})) {
+    const yearsSaved = actual - judge({ ...s, choices }, d).years
+    // Вопрос, который в другом прохождении не задали, это следствие, а не отдельное решение.
+    const decisions = (Object.entries(s.choices) as [DecisionId, string][])
+      .filter(([id, o]) => choices[id] !== undefined && choices[id] !== o)
+      .map(([id, chosen]) => ({ id, chosen }))
+    const key = decisions.map((x) => x.id).join()
+    if (yearsSaved > (found.get(key)?.yearsSaved ?? 0)) found.set(key, { decisions, yearsSaved })
+  }
+  const least = Math.min(...[...found.values()].map((l) => l.decisions.length))
+  const top = [...found.values()].filter((l) => l.decisions.length === least).sort((a, b) => b.yearsSaved - a.yearsSaved)
+  return least > 1 ? top.slice(0, 1) : top
+}
+
+/** Все способы ответить на вопросы, которые при этих ответах ещё открыты. */
+export function complete(c: GameState['choices']): GameState['choices'][] {
+  const kept = Object.fromEntries(Object.entries(c).filter(([k]) => !skipped(k as DecisionId, c)))
+  const open = (Object.keys(DECISIONS) as DecisionId[]).find((id) => !(id in kept) && !skipped(id, kept))
+  if (!open) return [kept]
+  return Object.keys(DECISIONS[open].options).flatMap((o) => complete({ ...kept, [open]: o }))
+}
