@@ -2,9 +2,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { loadData, source } from '../src/cli/data.ts'
+import { loadData, reveal, source } from '../src/cli/data.ts'
 import { checkMemo } from '../src/core/memo.ts'
-import { initSync, look } from '../src/reveal/reveal.js'
 import type { Graph, PublicTx } from '../src/core/types.ts'
 import { act, isDecision, newGame, restore, stepsOf, trustOf, view, type GameState } from '../src/game/engine.ts'
 import { complete, courtFile, disputable, judge } from '../src/game/court.ts'
@@ -171,9 +170,8 @@ test('сохранение читается в любой фазе, испорч
     assert.equal(restore(bad), null, bad)
 })
 
-test('ledger.json совпадает с байтами транзакций', () => {
-  initSync({ module: readFileSync(new URL('../src/reveal/reveal_bg.wasm', import.meta.url)) })
-  const seen = JSON.parse(look(readFileSync(new URL('../data/raw.json', import.meta.url), 'utf8'))) as PublicTx[]
+test('ledger.json совпадает с байтами транзакций', { skip: reveal ? false : 'модуль не собран: pnpm wasm' }, () => {
+  const seen = JSON.parse(reveal!.look(readFileSync(new URL('../data/raw.json', import.meta.url), 'utf8'))) as PublicTx[]
   assert.equal(seen.length, data.ledger.length)
   const out = new Map(seen.flatMap((x) => x.vout.map((o) => [`${x.txid}:${o.index}`, o] as const)))
   seen.forEach((x, i) => {
@@ -195,7 +193,7 @@ test('memo помещаются в 512 байт', () => {
   for (const s of data.steps) if ('memo' in s && s.memo) assert.equal(checkMemo(s.memo), null)
 })
 
-test('настоящая расшифровка совпадает с сохранённой', { skip: source === 'live' ? false : 'нет ключа' }, () => {
+test('настоящая расшифровка совпадает с сохранённой', { skip: source === 'live' ? false : 'нет ключа или модуля' }, () => {
   const saved = JSON.parse(readFileSync(new URL('../data/disclosures.json', import.meta.url), 'utf8'))
   for (const k of ['full', 'incoming'] as const) assert.deepEqual(data.disclose(k), saved[k])
 })

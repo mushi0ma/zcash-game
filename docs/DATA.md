@@ -16,7 +16,7 @@ data/scenario.json ──build.py run──▶ Zcash testnet ──build.py expo
 | `disclosures.json` | готовая расшифровка на случай, если ключа под рукой нет | `build.py export` |
 | `cast.json` | чьи адреса на самом деле. Движок пользуется им для суда, игроку не показывать | `build.py export` |
 
-Viewing key в `data/` не хранится. Расшифровкой занимается `src/reveal` (WASM, собирается `tools/reveal/build.sh`).
+Viewing key в `data/` не хранится. Расшифровкой занимается WASM-модуль из `tools/reveal`. Он собирается командой `pnpm wasm` в `src/reveal`, в репозитории его нет. Без него игра берёт `disclosures.json`.
 
 ## Шаг сценария
 

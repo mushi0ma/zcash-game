@@ -44,6 +44,16 @@ export interface Note {
   memo: string | null
 }
 
+/** Модуль расшифровки: собирается из tools/reveal командой pnpm wasm, в репозитории его нет. */
+export interface RevealModule {
+  default: () => Promise<unknown>
+  initSync: (from: { module: BufferSource }) => unknown
+  /** [{height, hex}] -> Disclosure, всё в JSON. */
+  disclose: (key: string, txs: string) => string
+  /** [{height, hex}] -> публичная часть тех же транзакций. */
+  look: (txs: string) => string
+}
+
 // Сценарий: какие переводы сделать в testnet и когда они происходят по сюжету
 
 export type Step = {

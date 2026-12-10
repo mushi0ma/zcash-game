@@ -11,12 +11,12 @@ A 10–15 minute browser game about what a blockchain shows and what it hides. Y
 
 - Every payment in the story is a real **Zcash testnet** transaction: 54 of them, covering all branches. `data/txids.json` lists them.
 - The graph is built only from public fields: transparent inputs and outputs, and the value balance of shielded pools.
-- The court scene decrypts shielded notes and memos with a real viewing key, inside the browser (Rust compiled to WASM). The key is never sent anywhere.
+- The court scene can decrypt shielded notes and memos with a real viewing key, inside the browser (Rust compiled to WASM). The key is never sent anywhere. Without the key or the built module it uses a recorded decryption of the same transactions.
 - The player can give away a full viewing key or an incoming-only one. The game shows the difference.
 
 ## Run and test
 
-Needs Node 22.18+ (developed on Node 26) and pnpm. No wallet, node or Rust is required.
+Needs Node 22.18+ (developed on Node 26) and pnpm. No wallet or node is required. Rust is needed only for live decryption.
 
 ```
 pnpm install
@@ -24,6 +24,14 @@ pnpm dev        # then open /check.html; the game page is TODO
 pnpm test       # game rules, every combination of choices, data against raw transactions
 pnpm play       # text version of the whole game (Russian)
 ```
+
+Live decryption needs Rust with the `wasm32-unknown-unknown` target and `wasm-bindgen-cli` 0.2.129:
+
+```
+pnpm wasm       # builds tools/reveal into src/reveal
+```
+
+This also enables the test that checks `data/ledger.json` against raw transaction bytes.
 
 ## Privacy and limitations
 
