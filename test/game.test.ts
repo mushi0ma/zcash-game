@@ -150,7 +150,7 @@ test('полный ключ открывает все закрытые опер�
 })
 
 test('новый счёт старым ключом не открыть', () => {
-  const s = play({ receive: 'same', dest: 'drop', hide: 'together', key: 'full', account: 'move', cash: 'later' })
+  const s = play({ receive: 'fresh', dest: 'drop', hide: 'together', key: 'full', account: 'move', cash: 'later' })
   const v = view(s, data)
   const cash = stepsOf(s, data).filter((x) => x.id.startsWith('later_')).map((x) => data.txids[x.id])
   assert.equal(cash.length, 3)
@@ -201,7 +201,7 @@ test('слабое возражение не меняет приговор', () 
   }
 })
 
-test('время: осторожность и отказ сообщнику оставляют меньше выводов', () => {
+test('время: общий адрес, осторожность и отказ сообщнику оставляют меньше выводов', () => {
   const base = { receive: 'fresh', dest: 'exchange', cash: 'later' }
   const run = (c: GameState['choices']) => {
     const s = play({ ...base, ...c })
@@ -210,8 +210,10 @@ test('время: осторожность и отказ сообщнику ос
   assert.deepEqual(run({ hide: 'together', key: 'full', account: 'move' }), [3, 3])
   assert.deepEqual(run({ hide: 'together', key: 'incoming' }), [2, 2])
   assert.deepEqual(run({ hide: 'separate', key: 'incoming' }), [1, 1])
+  assert.deepEqual(run({ receive: 'same', hide: 'together', key: 'incoming' }), [1, 1])
+  assert.deepEqual(run({ receive: 'same', hide: 'together', key: 'full', account: 'move' }), [2, 2])
   assert.deepEqual(run({ hide: 'separate', key: 'refuse' }), [1, 1])
-  const r = act(at('hide'), { type: 'choose', option: 'separate' }, data)
+  const r = act(at('hide', { receive: 'fresh' }), { type: 'choose', option: 'separate' }, data)
   assert.ok(r.events.some((e) => e.type === 'time' && e.from === 2 && e.to === 1))
 })
 

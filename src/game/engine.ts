@@ -101,8 +101,8 @@ export function trustOf(s: GameState): number {
 
 /** Сколько выводов частями игрок успеет сделать до задержания. */
 export function timeOf(s: GameState): number {
-  const { hide, key } = s.choices
-  const t = TIME.base + (hide === 'separate' ? TIME.separate : 0) + (key === 'full' ? TIME.full : key === 'refuse' ? TIME.refuse : 0)
+  const { receive, hide, key } = s.choices
+  const t = TIME.base + (receive === 'same' ? TIME.same : 0) + (hide === 'separate' ? TIME.separate : 0) + (key === 'full' ? TIME.full : key === 'refuse' ? TIME.refuse : 0)
   return Math.max(TIME.min, Math.min(TIME.max, t))
 }
 
