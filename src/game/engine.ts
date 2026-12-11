@@ -71,7 +71,7 @@ export type GameEvent =
   | { type: 'trust'; from: number; to: number }
   /** Изменилось время до задержания. */
   | { type: 'time'; from: number; to: number }
-  /** AQYL продвинулся или потерял след. */
+  /** Следствие продвинулось или потеряло след. */
   | { type: 'progress'; from: Progress; to: Progress }
   /** ok: улика ослабла. weak: почти не подействовало. caught: ключ показал, что это ложь. */
   | { type: 'dispute'; result: 'ok' | 'weak' | 'caught' }
@@ -92,7 +92,7 @@ export const newGame = (): GameState => ({
   dispute: null,
 })
 
-/** Доверие Дамира, 0–100. Всегда следует из решений, отдельно не хранится. */
+/** Доверие сообщника, 0–100. Всегда следует из решений, отдельно не хранится. */
 export function trustOf(s: GameState): number {
   const key = s.choices.key as KeyKind | 'refuse' | undefined
   const t = TRUST.start + (s.wrong.target1.length + s.wrong.target2.length) * TRUST.wrongGuess + (key ? TRUST[key] : 0) + (s.choices.account === 'move' ? TRUST.sawMove : 0)
@@ -300,7 +300,7 @@ export interface Hunt {
 export interface View {
   phase: Phase
   /** Чьими глазами построен граф. */
-  observer: 'player' | 'aqyl' | 'court'
+  observer: 'player' | 'investigator' | 'court'
   graph: Graph
   /** Тот же граф после viewing key. С фазы defense и только если ключ был отдан. */
   revealed: Graph | null
@@ -313,7 +313,7 @@ export interface View {
   trust: number
   /** Со второго акта: сколько выводов частями игрок успеет сделать до задержания. */
   time: number | null
-  /** Со второго акта: как далеко продвинулся AQYL без показаний и ключа. */
+  /** Со второго акта: как далеко продвинулось следствие без показаний и ключа. */
   progress: Progress | null
   /** Какие улики можно оспорить. Только в фазе defense. */
   disputes: Dispute[]
@@ -334,7 +334,7 @@ export function view(s: GameState, d: GameData): View {
 
   return {
     phase: s.phase,
-    observer: over ? 'court' : hunting ? 'player' : 'aqyl',
+    observer: over ? 'court' : hunting ? 'player' : 'investigator',
     graph: board ? board.graph : t ? buildGraph(huntTxs(t, s, d), noFile) : graphOf(steps, hunting ? noFile : over ? courtFile(s, d, false) : policeFile(d), d),
     revealed: over && (key === 'full' || key === 'incoming') ? graphOf(steps, courtFile(s, d, true), d) : null,
     target: t && { id: t, address: t === 'target3' ? d.cast[t].shielded : d.cast[t].taddrs[0] },

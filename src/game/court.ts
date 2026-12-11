@@ -12,7 +12,7 @@ import { graphOf, skipped, stepsOf, trustOf, type GameData, type GameState } fro
 const PLAYER = personId('player')
 const EPS = 1e-9
 const DROP_TALKED = 'Показания дропа'
-const DAMIR_TALKED = 'Показания Дамира'
+const ACCOMPLICE_TALKED = 'Показания сообщника'
 const LETTERS = ['Переписка с первой жертвой', 'Переписка со второй жертвой']
 
 export interface Charge {
@@ -50,7 +50,7 @@ export interface Dispute {
   b: NodeId
 }
 
-/** Как далеко продвинулся AQYL, пока ещё не знает имени. Все числа от 0 до 1. */
+/** Как далеко продвинулось следствие, пока имя ещё неизвестно. Все числа от 0 до 1. */
 export interface Progress {
   /** Оба эпизода сделал один человек. */
   linked: number
@@ -112,7 +112,7 @@ export function disputable(s: GameState, d: GameData): (Dispute & { strength: nu
     if (rule === 'common-input') return DISPUTE.commonInput
     if (text === KEY_OWNER) return DISPUTE.keyOwner
     if (LETTERS.includes(text)) return DISPUTE.letters
-    if (text === DAMIR_TALKED) return DISPUTE.damir
+    if (text === ACCOMPLICE_TALKED) return DISPUTE.accomplice
     if (text === DROP_TALKED) return DISPUTE.drop
     return rule === 'claim' ? DISPUTE.exchange : null
   }
@@ -129,7 +129,7 @@ export function disputable(s: GameState, d: GameData): (Dispute & { strength: nu
   })
 }
 
-/** Переписка, показания Дамира и дропа и, если отдан, viewing key. */
+/** Переписка, показания сообщника и дропа и, если отдан, viewing key. */
 function evidence(s: GameState, d: GameData, withKey: boolean): CaseFile {
   const file = policeFile(d)
   const [first, second] = d.cast.player_main.taddrs
@@ -138,8 +138,8 @@ function evidence(s: GameState, d: GameData, withKey: boolean): CaseFile {
 
   say(first, letters(s.wrong.target1), LETTERS[0])
   say(s.choices.receive === 'fresh' ? second : first, letters(s.wrong.target2), LETTERS[1])
-  say(first, damirWeight(s), DAMIR_TALKED)
-  say(d.cast.damir.shielded, 1, 'Дамир назвал свой адрес', personId('damir'))
+  say(first, accompliceWeight(s), ACCOMPLICE_TALKED)
+  say(d.cast.accomplice.shielded, 1, 'Сообщник назвал свой адрес', personId('accomplice'))
 
   const drop = d.cast.drop.taddrs[0]
   if (s.choices.dest === 'drop' && fromVictims(graph(s, d, file), d, addrId(drop)).confidence >= EVIDENCE.dropFoundAt)
@@ -150,7 +150,7 @@ function evidence(s: GameState, d: GameData, withKey: boolean): CaseFile {
   return file
 }
 
-const damirWeight = (s: GameState) => (trustOf(s) < EVIDENCE.angryBelow ? EVIDENCE.damirAngry : EVIDENCE.damir)
+const accompliceWeight = (s: GameState) => (trustOf(s) < EVIDENCE.angryBelow ? EVIDENCE.accompliceAngry : EVIDENCE.accomplice)
 const graph = (s: GameState, d: GameData, file: CaseFile) => graphOf(stepsOf(s, d), file, d)
 
 function fromVictims(g: Graph, d: GameData, to: NodeId) {
@@ -175,13 +175,13 @@ function charges(s: GameState, d: GameData, file: CaseFile): Charge[] {
   const money = exit ? fromVictims(g, d, exit) : { confidence: 0, path: [] }
   const hand = exit ? trace(g, PLAYER, exit) : { confidence: 0, path: [] }
 
-  // Сговор: показания Дамира и найденного дропа, плюс перевод Дамиру, если ключ его открыл.
-  const share = trace(g, PLAYER, addrId(d.cast.damir.shielded))
+  // Сговор: показания сообщника и найденного дропа, плюс перевод сообщнику, если ключ его открыл.
+  const share = trace(g, PLAYER, addrId(d.cast.accomplice.shielded))
   const word = (source: string) => {
     const c = file.claims.find((c) => c.source === source)
     return c ? c.weight * file.refutations.reduce((k, r) => (r.against === source ? k * (1 - r.weight) : k), 1) : 0
   }
-  const silence = (1 - word(DAMIR_TALKED)) * (1 - word(DROP_TALKED))
+  const silence = (1 - word(ACCOMPLICE_TALKED)) * (1 - word(DROP_TALKED))
 
   return [
     fraud('fraud1', 'target1'),

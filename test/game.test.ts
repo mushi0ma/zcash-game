@@ -61,7 +61,7 @@ test('за лишние годы всегда есть объяснение', ()
   for (const v of all) if (v.verdict!.years > best) assert.ok(v.lessons.length > 0, JSON.stringify(v.verdict))
 })
 
-test('AQYL продвигается от решений игрока', () => {
+test('следствие продвигается от решений игрока', () => {
   const see = (c: GameState['choices']) => view(at('key', c), data).progress!
   const open = see({ receive: 'same', dest: 'drop', hide: 'public' })
   assert.deepEqual([open.linked, open.traced, open.named], [1, 1, 0])
@@ -158,7 +158,7 @@ test('новый счёт старым ключом не открыть', () => 
   assert.equal(v.verdict!.ending, 'partial')
 })
 
-test('ключ на входящие выдаёт адреса и письмо Дамира, но не исходящие', () => {
+test('ключ на входящие выдаёт адреса и письмо сообщника, но не исходящие', () => {
   const s = play({ receive: 'fresh', dest: 'drop', hide: 'separate', key: 'incoming', cash: 'later' })
   const v = view(s, data)
   const memos = v.revealed!.payments.flatMap((p) => p.memo ?? [])
@@ -201,7 +201,7 @@ test('слабое возражение не меняет приговор', () 
   }
 })
 
-test('время: осторожность и отказ Дамиру оставляют меньше выводов', () => {
+test('время: осторожность и отказ сообщнику оставляют меньше выводов', () => {
   const base = { receive: 'fresh', dest: 'exchange', cash: 'later' }
   const run = (c: GameState['choices']) => {
     const s = play({ ...base, ...c })
@@ -241,9 +241,9 @@ test('защита: верное возражение снимает обвин�
   const choices = { receive: 'fresh', dest: 'drop', hide: 'separate', key: 'refuse', cash: 'later' }
   const list = view(at('defense', choices), data).disputes
   assert.ok(!('result' in list[0]) && !('strength' in list[0]), 'исход не должен утечь в интерфейс')
-  const damir = list.find((x) => x.text === 'Показания Дамира')!
+  const accomplice = list.find((x) => x.text === 'Показания сообщника')!
   const silent = view(play(choices), data).verdict!
-  const spoke = view(play(choices, undefined, damir.id), data).verdict!
+  const spoke = view(play(choices, undefined, accomplice.id), data).verdict!
   assert.ok(spoke.years < silent.years)
   assert.throws(() => act(at('defense', choices), { type: 'dispute', id: 'нет такой' }, data))
 })

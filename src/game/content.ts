@@ -5,9 +5,9 @@ export type TargetId = 'target1' | 'target2' | 'target3'
 export type DecisionId = 'receive' | 'dest' | 'hide' | 'key' | 'account' | 'cash'
 
 export const TARGETS: Record<TargetId, { name: string; intel: string; robbable: boolean }> = {
-  target1: { name: 'Цель 1', intel: 'Адрес висит на сайте, один кошелёк на всё.', robbable: true },
-  target2: { name: 'Цель 2', intel: 'Платит с разных адресов. Часть из них его собственные.', robbable: true },
-  target3: { name: 'Цель 3', intel: 'На сайте только shielded-адрес.', robbable: false },
+  target1: { name: 'Цель 1', intel: 'Один открытый адрес.', robbable: true },
+  target2: { name: 'Цель 2', intel: 'Несколько открытых адресов.', robbable: true },
+  target3: { name: 'Цель 3', intel: 'Только закрытый адрес.', robbable: false },
 }
 
 /**
@@ -39,7 +39,7 @@ export const DECISIONS: Record<DecisionId, { question: string; options: Record<s
     },
   },
   key: {
-    question: 'Дамир просит viewing key.',
+    question: 'Сообщник просит ключ просмотра.',
     options: { full: 'Дать полный ключ', incoming: 'Дать ключ только на входящие', refuse: 'Отказать' },
   },
   account: {
@@ -58,13 +58,13 @@ export const TRUST = {
   full: 30,
   incoming: -5,
   refuse: -30,
-  /** Полный ключ показывает и исходящие: Дамир увидит, что счёт опустел. */
+  /** Полный ключ показывает и исходящие: сообщник увидит, что счёт опустел. */
   sawMove: -50,
 }
 
 /**
  * Время до задержания: сколько выводов частями игрок успеет сделать, от min до max.
- * Осторожность и ссора с Дамиром его отнимают.
+ * Осторожность и ссора с сообщником его отнимают.
  */
 export const TIME = { base: 2, separate: -1, full: 1, refuse: -1, min: 1, max: 3 }
 
@@ -77,9 +77,9 @@ export const EVIDENCE = {
   letters: 0.5,
   lettersPerMistake: 0.1,
   lettersMax: 0.7,
-  /** Показания Дамира о первом адресе: злой Дамир рассказывает подробнее. */
-  damir: 0.5,
-  damirAngry: 0.75,
+  /** Показания сообщника о первом адресе: рассерженный сообщник рассказывает подробнее. */
+  accomplice: 0.5,
+  accompliceAngry: 0.75,
   angryBelow: 40,
   exchange: 0.95,
   dropIdentity: 0.9,
@@ -91,8 +91,8 @@ export const EVIDENCE = {
 /** Насколько возражение ослабляет улику. Защита оспаривает одну. */
 export const DISPUTE = {
   letters: 0.5,
-  /** Дамир сам под следствием и выгораживает себя. */
-  damir: 0.4,
+  /** Сообщник сам под следствием и выгораживает себя. */
+  accomplice: 0.4,
   drop: 0.5,
   /** Похожие суммы бывают и у чужих людей. */
   amount: 0.5,

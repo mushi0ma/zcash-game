@@ -39,8 +39,8 @@
   { "id": "public_fresh_exchange_1", "batch": 16, "kind": "tsend", "from": "player_main:t", "to": "exchange:t", "taz": "all", "storyTime": "2026-03-18T10:00:00Z", "when": ["hide:public", "receive:fresh", "dest:exchange"] },
   { "id": "public_fresh_exchange_2", "batch": 16, "kind": "tsend", "from": "player_main:t2", "to": "exchange:t", "taz": "all", "storyTime": "2026-03-18T10:20:00Z", "when": ["hide:public", "receive:fresh", "dest:exchange"] },
 
-  { "id": "damir_share", "batch": 3, "kind": "send", "from": "player_main", "to": "damir", "taz": "0.004", "memo": "Твоя доля за оба дела. Сразу не трать.", "storyTime": "2026-03-18T12:00:00Z", "when": ["asked:key"] },
-  { "id": "damir_asks", "batch": 3, "kind": "send", "from": "damir", "to": "player_main", "taz": "0.0001", "memo": "Тут меньше, чем договаривались. Скинь ключ, сам посмотрю.", "storyTime": "2026-03-18T18:00:00Z", "when": ["asked:key"] },
+  { "id": "accomplice_share", "batch": 3, "kind": "send", "from": "player_main", "to": "accomplice", "taz": "0.004", "memo": "Твоя доля за оба дела. Сразу не трать.", "storyTime": "2026-03-18T12:00:00Z", "when": ["asked:key"] },
+  { "id": "accomplice_asks", "batch": 3, "kind": "send", "from": "accomplice", "to": "player_main", "taz": "0.0001", "memo": "Тут меньше, чем договаривались. Скинь ключ, сам посмотрю.", "storyTime": "2026-03-18T18:00:00Z", "when": ["asked:key"] },
   { "id": "move_account", "batch": 4, "kind": "send", "from": "player_main", "to": "player_new", "taz": "0.0195", "storyTime": "2026-03-18T21:00:00Z", "when": ["account:move"] },
 
   { "id": "now_tog_stay_drop", "batch": 4, "kind": "send", "from": "player_main", "to": "drop:t", "taz": "0.0196", "storyTime": "2026-03-19T09:00:00Z", "when": ["cash:now", "hide:together", "account:stay", "dest:drop"] },

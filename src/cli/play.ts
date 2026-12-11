@@ -46,7 +46,7 @@ console.log(`zcash-game, проверка логики. Расшифровка: 
 let s = newGame()
 for (;;) {
   const v = view(s, data)
-  console.log(`\n── ${v.phase} · глазами: ${v.observer} · доверие Дамира ${v.trust}`)
+  console.log(`\n── ${v.phase} · глазами: ${v.observer} · доверие сообщника ${v.trust}`)
   if (v.target) console.log(`${TARGETS[v.target.id].name}. ${TARGETS[v.target.id].intel} Адрес ${v.target.address.slice(0, 14)}…`)
   if (v.hunt) {
     for (const t of v.hunt.txs) console.log(`   ${new Date(t.at * 1000).toISOString().slice(0, 10)}  ${t.from.map(short).join(' + ')} → ${t.to.map((o) => `${short(o.address)}  ${taz(o.value)}`).join(', ')}`)
@@ -56,8 +56,8 @@ for (;;) {
     console.log('  ── у следствия viewing key ──')
     show(v.revealed)
   }
-  if (v.progress) console.log(`   AQYL: один и тот же человек ${pct(v.progress.linked)}, деньги прослежены ${pct(v.progress.traced)}, имя известно ${pct(v.progress.named)}`)
-  if (v.time !== null && v.observer === 'aqyl') console.log(`   Времени хватит на выводов частями: ${v.time}`)
+  if (v.progress) console.log(`   Следствие: один и тот же человек ${pct(v.progress.linked)}, деньги прослежены ${pct(v.progress.traced)}, имя известно ${pct(v.progress.named)}`)
+  if (v.time !== null && v.observer === 'investigator') console.log(`   Времени хватит на выводов частями: ${v.time}`)
   if (v.verdict) {
     for (const c of v.verdict.charges) console.log(`   ${c.status === 'proven' ? '■' : c.status === 'suspected' ? '▪' : '·'} ${c.name}: ${pct(c.confidence)}`)
     const m = v.verdict.money

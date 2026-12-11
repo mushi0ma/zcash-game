@@ -9,7 +9,7 @@
   zec.py shield <адрес[+адрес]>                 спрятать все прозрачные монеты адресов (t→z)
   zec.py wait <txid>                            дождаться блока
 
-Имена: "damir" это shielded-адрес, "damir:t" прозрачный, "player_main:t2" второй прозрачный.
+Имена: "accomplice" это shielded-адрес, "accomplice:t" прозрачный, "player_main:t2" второй прозрачный.
 Каталог кошелька лежит ВНЕ репозитория: $WALLETS_DIR или папка wallets рядом с game.
 Новый кошелёк (W это этот каталог), первый счёт обязательно treasury:
   mkdir -m 700 W && zcash-devtool wallet -w W/world init --name treasury -i W/identity.age.txt -n test
