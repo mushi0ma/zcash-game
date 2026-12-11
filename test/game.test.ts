@@ -5,8 +5,9 @@ import { test } from 'node:test'
 import { loadData, reveal, source } from '../src/cli/data.ts'
 import { checkMemo } from '../src/core/memo.ts'
 import type { Graph, PublicTx } from '../src/core/types.ts'
-import { act, isDecision, newGame, restore, stepsOf, trustOf, view, type GameState } from '../src/game/engine.ts'
+import { act, isDecision, newGame, PHASES, restore, stepsOf, trustOf, view, type GameState } from '../src/game/engine.ts'
 import { PROVEN } from '../src/game/content.ts'
+import { sceneAt, sceneFrom } from '../src/game/scenes.ts'
 import { complete, courtFile, disputable, judge } from '../src/game/court.ts'
 
 const data = loadData()
@@ -287,4 +288,26 @@ test('memo помещаются в 512 байт', () => {
 test('настоящая расшифровка совпадает с сохранённой', { skip: source === 'live' ? false : 'нет ключа или модуля' }, () => {
   const saved = JSON.parse(readFileSync(new URL('../data/disclosures.json', import.meta.url), 'utf8'))
   for (const k of ['full', 'incoming'] as const) assert.deepEqual(data.disclose(k), saved[k])
+})
+
+test('сцены: в любую фазу можно попасть сразу', () => {
+  for (const phase of PHASES) {
+    const s = sceneAt(phase, data)
+    assert.equal(s.phase, phase)
+    assert.deepEqual(restore(JSON.stringify(s)), s)
+    assert.deepEqual(s.wrong, { target1: [], target2: [] })
+  }
+})
+
+test('сцены: параметры адреса', () => {
+  const from = (q: string) => sceneFrom(new URLSearchParams(q), data)
+  assert.equal(from(''), null)
+  const s = from('scene=court&receive=fresh&hide=separate&key=full')!
+  assert.deepEqual([s.phase, s.choices.receive, s.choices.hide, s.choices.key], ['court', 'fresh', 'separate', 'full'])
+  assert.equal(view(from('scene=court&dispute=caught')!, data).verdict!.caught, true)
+  assert.throws(() => from('scene=cort'), /есть prologue/)
+  assert.throws(() => from('scene=court&key=toString'), /есть full, incoming, refuse/)
+  assert.throws(() => from('scene=account&key=refuse'), /нельзя дойти/)
+  assert.throws(() => from('scene=court&key=refuse&dispute=caught'), /нельзя дойти/)
+  assert.throws(() => from('scene=end&hide=public&cash=later'), /нельзя дойти/)
 })

@@ -24,6 +24,26 @@ r.events                                  // что произошло: для �
 
 Свою страницу `index.html` добавьте в `input` в `vite.config.ts`, иначе она не попадёт в сборку.
 
+## Сразу в нужную сцену
+
+Чтобы верстать, например, суд, не нужно проходить игру с начала:
+
+```ts
+import { sceneFrom } from './game/scenes.ts'
+
+let state = sceneFrom(new URLSearchParams(location.search), data) ?? restore(localStorage.getItem('save') ?? '') ?? newGame()
+```
+
+| Адрес | Что откроется |
+|---|---|
+| `?scene=court` | суд. Вместо `court` подходит любая фаза из таблицы ниже |
+| `?scene=court&hide=separate&key=refuse` | суд после этих решений |
+| `?scene=court&dispute=caught` | суд, где защиту поймали на лжи. Ещё есть `ok` и `weak` |
+
+Решения, которые не указаны, движок выберет сам. Если до сцены с такими ответами дойти нельзя или в адресе опечатка, будет ошибка с подсказкой.
+
+Что `view()` отдаёт в сцене, видно без интерфейса: `pnpm dev` и `/check.html?scene=court`.
+
 ## Фазы
 
 | Фаза | Что происходит | Действие |

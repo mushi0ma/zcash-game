@@ -110,7 +110,8 @@ export const isDecision = (p: Phase): p is DecisionId => p in DECISIONS
 const targetOf = (p: Phase) => (p.startsWith('hunt:') ? (p.slice(5) as TargetId) : null)
 const victimOf = (p: Phase): Victim | null => (p === 'hunt:target1' ? 'target1' : p === 'hunt:target2' ? 'target2' : null)
 
-const ORDER: Phase[] = [
+/** Все фазы по порядку. */
+export const PHASES: readonly Phase[] = [
   'prologue', 'hunt:target1', 'hunt:target2', 'receive', 'hunt:target3',
   'dest', 'hide', 'key', 'account', 'cash', 'defense', 'court', 'end',
 ]
@@ -128,7 +129,7 @@ export function skipped(p: Phase, c: GameState['choices']): boolean {
 
 /** Что уже произошло. По этим фактам scenario.json решает, какие транзакции видны. */
 export function factsOf(s: GameState): Set<string> {
-  const past = (p: Phase) => ORDER.indexOf(s.phase) >= ORDER.indexOf(p)
+  const past = (p: Phase) => PHASES.indexOf(s.phase) >= PHASES.indexOf(p)
   const f = new Set(Object.entries(s.choices).map(([k, v]) => `${k}:${v}`))
   for (const t of ['target1', 'target2', 'target3'] as const) if (past(`hunt:${t}`)) f.add(`met:${t}`)
   if (past('receive')) f.add('robbed:target1')
@@ -149,7 +150,7 @@ export function act(s: GameState, a: Action, d: GameData): { state: GameState; e
     next.board = { opened: [], linked: [] }
     events.push({ type: 'phase', phase: p })
   }
-  const advance = () => go(ORDER.slice(ORDER.indexOf(next.phase) + 1).find((p) => !skipped(p, next.choices))!)
+  const advance = () => go(PHASES.slice(PHASES.indexOf(next.phase) + 1).find((p) => !skipped(p, next.choices))!)
 
   const victim = victimOf(s.phase)
   if (a.type === 'continue' && WATCH.includes(s.phase)) advance()
@@ -198,7 +199,7 @@ export function act(s: GameState, a: Action, d: GameData): { state: GameState; e
 }
 
 /** Следствие идёт с начала второго акта. */
-const progressIn = (s: GameState) => ORDER.indexOf(s.phase) >= ORDER.indexOf('dest')
+const progressIn = (s: GameState) => PHASES.indexOf(s.phase) >= PHASES.indexOf('dest')
 
 /**
  * Прочитать сохранение. null, если оно испорчено или сделано в другой версии игры:
@@ -207,14 +208,14 @@ const progressIn = (s: GameState) => ORDER.indexOf(s.phase) >= ORDER.indexOf('de
 export function restore(text: string): GameState | null {
   try {
     const s = JSON.parse(text) as GameState
-    const now = ORDER.indexOf(s.phase)
+    const now = PHASES.indexOf(s.phase)
     if (now < 0 || !(s.dispute === null || typeof s.dispute === 'string')) return null
     const isPitch = (x: Pitch) => typeof x.as === 'string' && typeof x.amount === 'number' && typeof x.day === 'string'
     if (![s.wrong.target1, s.wrong.target2].every((w) => Array.isArray(w) && w.length <= MAX_TRIES && w.every(isPitch))) return null
     const { opened, linked } = s.board
     if (![opened, linked].every(Array.isArray) || ![...opened, ...linked.flat()].every((x) => typeof x === 'string') || !linked.every((x) => x.length === 2)) return null
     const choices: GameState['choices'] = {}
-    for (const p of ORDER.slice(0, now).filter(isDecision)) {
+    for (const p of PHASES.slice(0, now).filter(isDecision)) {
       if (skipped(p, choices)) continue
       const o = s.choices[p]
       if (o === undefined || !Object.hasOwn(DECISIONS[p].options, o)) return null
@@ -325,7 +326,7 @@ export interface View {
 
 export function view(s: GameState, d: GameData): View {
   const t = targetOf(s.phase)
-  const over = ORDER.indexOf(s.phase) >= ORDER.indexOf('defense')
+  const over = PHASES.indexOf(s.phase) >= PHASES.indexOf('defense')
   const hunting = !progressIn(s)
   const victim = victimOf(s.phase)
   const board = victim && boardOf(victim, s, d)

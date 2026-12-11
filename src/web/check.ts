@@ -1,6 +1,9 @@
-// Служебная страница без дизайна: доказывает, что движок и WASM работают в браузере. Игре не нужна.
+// Служебная страница без дизайна. Игре не нужна.
+//   /check.html               движок и WASM работают в браузере
+//   /check.html?scene=court   что view() отдаёт интерфейсу в этой сцене, параметры в src/game/scenes.ts
 import { complete, judge } from '../game/court.ts'
-import { newGame, type KeyKind } from '../game/engine.ts'
+import { newGame, view, type KeyKind } from '../game/engine.ts'
+import { sceneFrom } from '../game/scenes.ts'
 import { loadData } from './data.ts'
 
 /** Все прохождения в браузере. С ключами расшифровка идёт по-настоящему. */
@@ -17,4 +20,9 @@ async function check(keys?: Record<KeyKind, string>) {
 
 Object.assign(window, { check })
 const out = document.getElementById('out')!
-check().then((r) => (out.textContent = JSON.stringify(r, null, 1)), (e) => (out.textContent = `ошибка: ${e}`))
+async function show() {
+  const data = await loadData()
+  const s = sceneFrom(new URLSearchParams(location.search), data)
+  return s ? view(s, data) : check()
+}
+show().then((r) => (out.textContent = JSON.stringify(r, null, 1)), (e) => (out.textContent = `ошибка: ${e}`))
