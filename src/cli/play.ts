@@ -57,10 +57,11 @@ for (;;) {
     show(v.revealed)
   }
   if (v.progress) console.log(`   AQYL: один и тот же человек ${pct(v.progress.linked)}, деньги прослежены ${pct(v.progress.traced)}, имя известно ${pct(v.progress.named)}`)
+  if (v.time !== null && v.observer === 'aqyl') console.log(`   Времени хватит на выводов частями: ${v.time}`)
   if (v.verdict) {
     for (const c of v.verdict.charges) console.log(`   ${c.status === 'proven' ? '■' : c.status === 'suspected' ? '▪' : '·'} ${c.name}: ${pct(c.confidence)}`)
     const m = v.verdict.money
-    console.log(`   Украдено ${taz(m.stolen)}, выведено ${taz(m.out)}${m.found ? ', следствие нашло' : ''}`)
+    console.log(`   Украдено ${taz(m.stolen)}, выведено ${taz(m.out)}, осталось у игрока ${taz(m.kept)}${m.found ? ': деньги нашли и забрали' : ''}`)
     if (v.verdict.caught) console.log('   Защита отрицала то, что показал ключ. Срок больше.')
     if (v.phase === 'defense') console.log(`   Обвинение просит: ${v.verdict.years}`)
     else console.log(`   Приговор: ${v.verdict.years}. ${ENDINGS[v.verdict.ending]}`)

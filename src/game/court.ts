@@ -4,7 +4,7 @@ import { addrId, KEY_OWNER, personId, trace } from '../core/graph.ts'
 import { withTxs } from '../core/story.ts'
 import type { CaseFile, Graph, NodeId } from '../core/types.ts'
 import {
-  CHARGES, DECISIONS, DISPUTE, EVIDENCE, PROVEN, SUSPECTED,
+  CHARGES, DECISIONS, DISPUTE, DROP_SHARE, EVIDENCE, PROVEN, SUSPECTED,
   type ChargeId, type DecisionId, type EndingId,
 } from './content.ts'
 import { graphOf, skipped, stepsOf, trustOf, type GameData, type GameState } from './engine.ts'
@@ -34,6 +34,8 @@ export interface Verdict {
     out: number
     /** Следствие доказало, куда ушли деньги. */
     found: boolean
+    /** Осталось у игрока: без доли дропа. Если деньги нашли, их забирают. */
+    kept: number
   }
   /** Защита отрицала то, что ключ уже показал. Срок вырос. */
   caught: boolean
@@ -194,7 +196,10 @@ export function judge(s: GameState, d: GameData): Verdict {
   const caught = s.dispute !== null && disputable(s, d).some((x) => x.id === s.dispute && x.result === 'caught')
   const years = list.reduce((n, c) => n + (c.status === 'proven' ? CHARGES[c.id].years : 0), 0) + (caught ? DISPUTE.caughtYears : 0)
   const laundering = (l: Charge[]) => l.find((c) => c.id === 'laundering')!.status === 'proven'
-  const money = { ...flows(s, d), found: laundering(list) }
+  const flow = flows(s, d)
+  const found = laundering(list)
+  const kept = found ? 0 : Math.round(flow.out * (s.choices.dest === 'drop' ? 1 - DROP_SHARE : 1))
+  const money = { ...flow, found, kept }
 
   const keyGiven = s.choices.key !== 'refuse'
   const ending: EndingId = laundering(charges(s, d, courtFile(s, d, false)))

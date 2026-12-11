@@ -6,6 +6,7 @@ import { loadData, reveal, source } from '../src/cli/data.ts'
 import { checkMemo } from '../src/core/memo.ts'
 import type { Graph, PublicTx } from '../src/core/types.ts'
 import { act, isDecision, newGame, restore, stepsOf, trustOf, view, type GameState } from '../src/game/engine.ts'
+import { PROVEN } from '../src/game/content.ts'
 import { complete, courtFile, disputable, judge } from '../src/game/court.ts'
 
 const data = loadData()
@@ -191,6 +192,49 @@ test('защита: ложь против ключа прибавляет сро
       if (choices.key === 'refuse') assert.notEqual(x.result, 'caught', 'без ключа поймать на лжи нечем')
     }
   }
+})
+
+test('слабое возражение не меняет приговор', () => {
+  for (const choices of complete({})) {
+    const s = at('defense', choices)
+    for (const x of disputable(s, data)) if (x.result === 'weak') assert.equal(judge({ ...s, dispute: x.id }, data).years, judge(s, data).years, x.text)
+  }
+})
+
+test('время: осторожность и отказ Дамиру оставляют меньше выводов', () => {
+  const base = { receive: 'fresh', dest: 'exchange', cash: 'later' }
+  const run = (c: GameState['choices']) => {
+    const s = play({ ...base, ...c })
+    return [view(s, data).time, stepsOf(s, data).filter((x) => x.id.startsWith('later_')).length]
+  }
+  assert.deepEqual(run({ hide: 'together', key: 'full', account: 'move' }), [3, 3])
+  assert.deepEqual(run({ hide: 'together', key: 'incoming' }), [2, 2])
+  assert.deepEqual(run({ hide: 'separate', key: 'incoming' }), [1, 1])
+  assert.deepEqual(run({ hide: 'separate', key: 'refuse' }), [1, 1])
+  const r = act(at('hide'), { type: 'choose', option: 'separate' }, data)
+  assert.ok(r.events.some((e) => e.type === 'time' && e.from === 2 && e.to === 1))
+})
+
+test('деньги: дроп берёт долю, найденное забирают', () => {
+  const cash = { receive: 'fresh', hide: 'separate', key: 'refuse', cash: 'now' }
+  const drop = judge(play({ ...cash, dest: 'drop' }), data).money
+  assert.equal(drop.kept, Math.round(drop.out * 0.7))
+  for (const c of complete({})) {
+    const v = judge(play(c), data)
+    const proven = v.charges.find((x) => x.id === 'laundering')!.confidence >= PROVEN
+    assert.equal(v.money.kept === 0, proven)
+  }
+})
+
+test('одного лучшего прохождения нет: меньше срок, меньше денег', () => {
+  const runs = complete({}).flatMap((c) => {
+    const s = at('defense', c)
+    return [null, ...disputable(s, data).map((x) => x.id)].map((dispute) => judge({ ...s, dispute }, data))
+  })
+  const best = new Map<number, number>()
+  for (const v of runs) best.set(v.years, Math.max(best.get(v.years) ?? 0, v.money.kept))
+  const [two, three, four] = [2, 3, 4].map((y) => best.get(y)!)
+  assert.ok(two < three && three < four, `${two} ${three} ${four}`)
 })
 
 test('защита: верное возражение снимает обвинение', () => {

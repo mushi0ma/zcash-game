@@ -58,15 +58,15 @@
   { "id": "now_sep_2_move_exchange", "batch": 5, "kind": "send", "from": "player_new", "to": "exchange:t", "taz": "0.0117", "storyTime": "2026-03-19T09:30:00Z", "when": ["cash:now", "hide:separate", "account:move", "dest:exchange"] },
 
   { "id": "later_1_stay_drop", "batch": 7, "kind": "send", "from": "player_main", "to": "drop:t", "taz": "0.0031", "storyTime": "2026-04-09T14:00:00Z", "when": ["cash:later", "account:stay", "dest:drop"] },
-  { "id": "later_2_stay_drop", "batch": 7, "kind": "send", "from": "player_main", "to": "drop:t", "taz": "0.0064", "storyTime": "2026-04-21T17:30:00Z", "when": ["cash:later", "account:stay", "dest:drop"] },
-  { "id": "later_3_stay_drop", "batch": 8, "kind": "send", "from": "player_main", "to": "drop:t", "taz": "0.0047", "storyTime": "2026-05-06T11:15:00Z", "when": ["cash:later", "account:stay", "dest:drop"] },
+  { "id": "later_2_stay_drop", "batch": 7, "kind": "send", "from": "player_main", "to": "drop:t", "taz": "0.0064", "storyTime": "2026-04-21T17:30:00Z", "when": ["cashouts:2", "cash:later", "account:stay", "dest:drop"] },
+  { "id": "later_3_stay_drop", "batch": 8, "kind": "send", "from": "player_main", "to": "drop:t", "taz": "0.0047", "storyTime": "2026-05-06T11:15:00Z", "when": ["cashouts:3", "cash:later", "account:stay", "dest:drop"] },
   { "id": "later_1_stay_exchange", "batch": 8, "kind": "send", "from": "player_main", "to": "exchange:t", "taz": "0.0031", "storyTime": "2026-04-09T14:00:00Z", "when": ["cash:later", "account:stay", "dest:exchange"] },
-  { "id": "later_2_stay_exchange", "batch": 9, "kind": "send", "from": "player_main", "to": "exchange:t", "taz": "0.0064", "storyTime": "2026-04-21T17:30:00Z", "when": ["cash:later", "account:stay", "dest:exchange"] },
-  { "id": "later_3_stay_exchange", "batch": 9, "kind": "send", "from": "player_main", "to": "exchange:t", "taz": "0.0047", "storyTime": "2026-05-06T11:15:00Z", "when": ["cash:later", "account:stay", "dest:exchange"] },
+  { "id": "later_2_stay_exchange", "batch": 9, "kind": "send", "from": "player_main", "to": "exchange:t", "taz": "0.0064", "storyTime": "2026-04-21T17:30:00Z", "when": ["cashouts:2", "cash:later", "account:stay", "dest:exchange"] },
+  { "id": "later_3_stay_exchange", "batch": 9, "kind": "send", "from": "player_main", "to": "exchange:t", "taz": "0.0047", "storyTime": "2026-05-06T11:15:00Z", "when": ["cashouts:3", "cash:later", "account:stay", "dest:exchange"] },
   { "id": "later_1_move_drop", "batch": 6, "kind": "send", "from": "player_new", "to": "drop:t", "taz": "0.0031", "storyTime": "2026-04-09T14:00:00Z", "when": ["cash:later", "account:move", "dest:drop"] },
-  { "id": "later_2_move_drop", "batch": 6, "kind": "send", "from": "player_new", "to": "drop:t", "taz": "0.0064", "storyTime": "2026-04-21T17:30:00Z", "when": ["cash:later", "account:move", "dest:drop"] },
-  { "id": "later_3_move_drop", "batch": 7, "kind": "send", "from": "player_new", "to": "drop:t", "taz": "0.0047", "storyTime": "2026-05-06T11:15:00Z", "when": ["cash:later", "account:move", "dest:drop"] },
+  { "id": "later_2_move_drop", "batch": 6, "kind": "send", "from": "player_new", "to": "drop:t", "taz": "0.0064", "storyTime": "2026-04-21T17:30:00Z", "when": ["cashouts:2", "cash:later", "account:move", "dest:drop"] },
+  { "id": "later_3_move_drop", "batch": 7, "kind": "send", "from": "player_new", "to": "drop:t", "taz": "0.0047", "storyTime": "2026-05-06T11:15:00Z", "when": ["cashouts:3", "cash:later", "account:move", "dest:drop"] },
   { "id": "later_1_move_exchange", "batch": 7, "kind": "send", "from": "player_new", "to": "exchange:t", "taz": "0.0031", "storyTime": "2026-04-09T14:00:00Z", "when": ["cash:later", "account:move", "dest:exchange"] },
-  { "id": "later_2_move_exchange", "batch": 8, "kind": "send", "from": "player_new", "to": "exchange:t", "taz": "0.0064", "storyTime": "2026-04-21T17:30:00Z", "when": ["cash:later", "account:move", "dest:exchange"] },
-  { "id": "later_3_move_exchange", "batch": 8, "kind": "send", "from": "player_new", "to": "exchange:t", "taz": "0.0047", "storyTime": "2026-05-06T11:15:00Z", "when": ["cash:later", "account:move", "dest:exchange"] }
+  { "id": "later_2_move_exchange", "batch": 8, "kind": "send", "from": "player_new", "to": "exchange:t", "taz": "0.0064", "storyTime": "2026-04-21T17:30:00Z", "when": ["cashouts:2", "cash:later", "account:move", "dest:exchange"] },
+  { "id": "later_3_move_exchange", "batch": 8, "kind": "send", "from": "player_new", "to": "exchange:t", "taz": "0.0047", "storyTime": "2026-05-06T11:15:00Z", "when": ["cashouts:3", "cash:later", "account:move", "dest:exchange"] }
 ]

@@ -62,6 +62,15 @@ export const TRUST = {
   sawMove: -50,
 }
 
+/**
+ * Время до задержания: сколько выводов частями игрок успеет сделать, от min до max.
+ * Осторожность и ссора с Дамиром его отнимают.
+ */
+export const TIME = { base: 2, separate: -1, full: 1, refuse: -1, min: 1, max: 3 }
+
+/** Какую долю выведенного забирает дроп. */
+export const DROP_SHARE = 0.3
+
 /** Вес улик в суде. Это баланс игры, а не судебная практика. */
 export const EVIDENCE = {
   /** Переписка с жертвой. Каждая ошибка при атаке оставляет лишние следы. */
@@ -95,7 +104,7 @@ export const DISPUTE = {
   caughtYears: 1,
 }
 
-export const PROVEN = 0.7
+export const PROVEN = 0.65
 export const SUSPECTED = 0.4
 
 export type ChargeId = 'fraud1' | 'fraud2' | 'laundering' | 'group'

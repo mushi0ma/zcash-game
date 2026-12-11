@@ -9,7 +9,7 @@
 import { addrId, buildGraph, payees, type TimedTx } from '../core/graph.ts'
 import { visibleSteps, withTxs, type ShownStep } from '../core/story.ts'
 import type { CaseFile, Disclosure, Graph, PublicTx, Step } from '../core/types.ts'
-import { DECISIONS, HUNT_DAYS, MAX_TRIES, TRUST, type DecisionId, type TargetId } from './content.ts'
+import { DECISIONS, HUNT_DAYS, MAX_TRIES, TIME, TRUST, type DecisionId, type TargetId } from './content.ts'
 import { courtFile, disputable, judge, lessons, policeFile, progress, type Dispute, type Lesson, type Progress, type Verdict } from './court.ts'
 
 export type KeyKind = 'full' | 'incoming'
@@ -69,6 +69,8 @@ export type GameEvent =
   | { type: 'out-of-tries'; target: Victim }
   | { type: 'chose'; decision: DecisionId; option: string }
   | { type: 'trust'; from: number; to: number }
+  /** Изменилось время до задержания. */
+  | { type: 'time'; from: number; to: number }
   /** AQYL продвинулся или потерял след. */
   | { type: 'progress'; from: Progress; to: Progress }
   /** ok: улика ослабла. weak: почти не подействовало. caught: ключ показал, что это ложь. */
@@ -95,6 +97,13 @@ export function trustOf(s: GameState): number {
   const key = s.choices.key as KeyKind | 'refuse' | undefined
   const t = TRUST.start + (s.wrong.target1.length + s.wrong.target2.length) * TRUST.wrongGuess + (key ? TRUST[key] : 0) + (s.choices.account === 'move' ? TRUST.sawMove : 0)
   return Math.max(0, Math.min(100, t))
+}
+
+/** Сколько выводов частями игрок успеет сделать до задержания. */
+export function timeOf(s: GameState): number {
+  const { hide, key } = s.choices
+  const t = TIME.base + (hide === 'separate' ? TIME.separate : 0) + (key === 'full' ? TIME.full : key === 'refuse' ? TIME.refuse : 0)
+  return Math.max(TIME.min, Math.min(TIME.max, t))
 }
 
 export const isDecision = (p: Phase): p is DecisionId => p in DECISIONS
@@ -127,6 +136,7 @@ export function factsOf(s: GameState): Set<string> {
   if (s.choices.receive) f.add('robbed:target2')
   if (past('key')) f.add('asked:key')
   if (s.choices.key && !s.choices.account) f.add('account:stay')
+  for (let n = 1; n <= timeOf(s); n++) f.add(`cashouts:${n}`)
   return f
 }
 
@@ -179,6 +189,7 @@ export function act(s: GameState, a: Action, d: GameData): { state: GameState; e
   } else throw new Error(`действие ${a.type} недоступно в фазе ${s.phase}`)
 
   if (trustOf(next) !== trustOf(s)) events.push({ type: 'trust', from: trustOf(s), to: trustOf(next) })
+  if (timeOf(next) !== timeOf(s)) events.push({ type: 'time', from: timeOf(s), to: timeOf(next) })
   if (progressIn(s) && progressIn(next)) {
     const [from, to] = [progress(s, d), progress(next, d)]
     if (from.linked !== to.linked || from.traced !== to.traced || from.named !== to.named) events.push({ type: 'progress', from, to })
@@ -300,6 +311,8 @@ export interface View {
   decision: { id: DecisionId; question: string; options: { id: string; text: string }[] } | null
   canContinue: boolean
   trust: number
+  /** Со второго акта: сколько выводов частями игрок успеет сделать до задержания. */
+  time: number | null
   /** Со второго акта: как далеко продвинулся AQYL без показаний и ключа. */
   progress: Progress | null
   /** Какие улики можно оспорить. Только в фазе defense. */
@@ -344,6 +357,7 @@ export function view(s: GameState, d: GameData): View {
       : null,
     canContinue: WATCH.includes(s.phase),
     trust: trustOf(s),
+    time: hunting ? null : timeOf(s),
     progress: hunting ? null : progress(s, d),
     disputes: s.phase === 'defense' ? disputable(s, d).map(({ id, text, a, b }) => ({ id, text, a, b })) : [],
     verdict: over ? judge(s, d) : null,
