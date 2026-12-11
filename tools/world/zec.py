@@ -10,7 +10,7 @@
   zec.py wait <txid>                            дождаться блока
 
 Имена: "damir" это shielded-адрес, "damir:t" прозрачный, "player_main:t2" второй прозрачный.
-Каталог кошелька лежит ВНЕ репозитория: $VK_WALLETS или папка wallets рядом с game.
+Каталог кошелька лежит ВНЕ репозитория: $WALLETS_DIR или папка wallets рядом с game.
 Новый кошелёк (W это этот каталог), первый счёт обязательно treasury:
   mkdir -m 700 W && zcash-devtool wallet -w W/world init --name treasury -i W/identity.age.txt -n test
 """
@@ -19,7 +19,7 @@ from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-W = Path(os.environ.get("VK_WALLETS", ROOT.parent / "wallets"))
+W = Path(os.environ.get("WALLETS_DIR", ROOT.parent / "wallets"))
 DEV = os.environ.get("ZCASH_DEVTOOL", str(ROOT.parent / "zcash-devtool/target/release/zcash-devtool"))
 LEDGER = str(ROOT / "tools/ledger/target/release/ledger")
 WORLD, IDENT = str(W / "world"), str(W / "identity.age.txt")

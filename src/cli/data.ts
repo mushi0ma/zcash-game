@@ -9,7 +9,7 @@ const root = new URL('../../', import.meta.url)
 const text = (f: string) => readFileSync(new URL(f, root), 'utf8')
 const json = (f: string) => JSON.parse(text(f))
 // Та же папка, что у tools/world/zec.py.
-const wallets = process.env.VK_WALLETS ?? fileURLToPath(new URL('../wallets', root))
+const wallets = process.env.WALLETS_DIR ?? fileURLToPath(new URL('../wallets', root))
 const KEYS: Record<KeyKind, string> = {
   full: join(wallets, 'keys/player_main.ufvk'),
   incoming: join(wallets, 'keys/player_main.uivk'),

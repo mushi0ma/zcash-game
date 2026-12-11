@@ -1,53 +1,56 @@
-# VIEWING KEY (working title)
+# zcash-game
 
-A 10–15 minute browser game about what a blockchain shows and what it hides. You play a crypto scammer: first you read other people's transparent payments, then an investigator reads yours, and in court your accomplice hands over whatever viewing key you gave them. No ending lets you walk free.
+Браузерная игра о том, что блокчейн показывает всем, а что скрывает. Название рабочее. Проект для хакатона Zcash Build Day, категория Games & Entertainment.
 
-- **Category:** Games & Entertainment
-- **Team:** TODO
-- **License:** TODO
-- **Submitted commit:** TODO
+Игрок — мошенник. Сначала он изучает чужие открытые платежи и выбирает, за кого себя выдать. Потом следователь так же изучает его переводы. В суде против игрока используют ключ просмотра, если он отдал его сообщнику.
 
-## How it uses Zcash
+## Что готово
 
-- Every payment in the story is a real **Zcash testnet** transaction: 54 of them, covering all branches. `data/txids.json` lists them.
-- The graph is built only from public fields: transparent inputs and outputs, and the value balance of shielded pools.
-- The court scene can decrypt shielded notes and memos with a real viewing key, inside the browser (Rust compiled to WASM). The key is never sent anywhere. Without the key or the built module it uses a recorded decryption of the same transactions.
-- The player can give away a full viewing key or an incoming-only one. The game shows the difference.
+| Часть | Состояние |
+|---|---|
+| Логика: фазы, решения, следствие, суд | черновик, работает в терминале, механика будет меняться |
+| Транзакции Zcash testnet для всех веток сюжета | есть |
+| Расшифровка ключом просмотра в браузере | есть, модуль собирается отдельно |
+| Тексты | временные |
+| Интерфейс, графика, звук | нет |
 
-## Run and test
+## Запуск
 
-Needs Node 22.18+ (developed on Node 26) and pnpm. No wallet or node is required. Rust is needed only for live decryption.
+Нужны Node 22.18+ и pnpm.
 
-```
+```bash
 pnpm install
-pnpm dev        # then open /check.html; the game page is TODO
-pnpm test       # game rules, every combination of choices, data against raw transactions
-pnpm play       # text version of the whole game (Russian)
+pnpm play       # пройти игру в терминале
+pnpm test       # тесты
+pnpm dev        # сервер разработки; пока есть только служебная страница /check.html
 ```
 
-Live decryption needs Rust with the `wasm32-unknown-unknown` target and `wasm-bindgen-cli` 0.2.129:
+Без дополнительной настройки игра берёт сохранённую расшифровку. Для настоящей нужны Rust с целью `wasm32-unknown-unknown`, `wasm-bindgen-cli` 0.2.129 и ключ тестового кошелька, которого в репозитории нет:
 
+```bash
+pnpm wasm       # собирает tools/reveal в src/reveal
 ```
-pnpm wasm       # builds tools/reveal into src/reveal
-```
 
-This also enables the test that checks `data/ledger.json` against raw transaction bytes.
+## Как используется Zcash
 
-## Privacy and limitations
+- Все 54 перевода в сюжете — настоящие транзакции Zcash testnet. Их id лежат в `data/txids.json`.
+- Граф связей строится по открытым полям: прозрачным входам и выходам и балансу закрытых пулов.
+- Закрытые суммы и memo открывает только ключ просмотра. Расшифровка идёт в браузере, ключ никуда не отправляется.
+- Ключ бывает полный и только на входящие. От того, какой отдал игрок, зависит, что увидит суд.
 
-- **Links between shielded operations are guesses.** Only payments are facts. The confidence numbers are game balance, not forensic statistics.
-- **A viewing key proves what is in a wallet, not who owns it.** In the game ownership comes from testimony.
-- **Zcash has no way to open someone's shielded transactions without a key.** The investigator never does.
-- **Story time is not block time.** The story spans weeks; the transactions were sent within about 20 minutes. Amount matching uses story time.
-- **The viewing key is not in this repository.** Without it the court scene uses a recorded decryption of the same transactions (`data/disclosures.json`).
-- Testnet coins have no value. Testnet can be reset, so raw transactions are stored in `data/raw.json`.
-- Everyone in the story is fictional, including the AQYL agency. Fraud is shown schematically and the game is not a guide.
+## Ограничения
 
-## Existing work and AI
+- Связь между закрытыми операциями — предположение. Проценты уверенности — игровой баланс, а не криминалистика.
+- Ключ просмотра показывает содержимое кошелька, но не доказывает, кто его владелец.
+- Время сюжета не совпадает со временем блоков: по сюжету проходят недели, а транзакции отправлены примерно за 20 минут.
+- Монеты testnet ничего не стоят. Сеть могут сбросить, поэтому сырые транзакции сохранены в `data/raw.json`.
+- Персонажи и агентство AQYL вымышлены.
 
-- Built for this event. TODO: list anything made before it.
-- Libraries: librustzcash (orchard, zcash_primitives, zcash_keys and others), wasm-bindgen, TypeScript, Vite.
-- Transactions were sent with zcash-devtool, with one small patch in `tools/patches`.
-- The game engine, data tools, tests and docs were written with major help from Claude (Anthropic). TODO: AI use in art, text and interface.
+## Чем пользовались
 
-More: [data and graph format](docs/DATA.md), [engine API](docs/ENGINE.md) (both in Russian).
+TypeScript, Vite, librustzcash, wasm-bindgen. Транзакции отправлены через zcash-devtool с патчем из `tools/patches`. Код, тесты и документация написаны в основном с помощью Claude (Anthropic).
+
+## Документация
+
+- [Как подключить интерфейс](docs/ENGINE.md)
+- [Данные, граф и транзакции](docs/DATA.md)

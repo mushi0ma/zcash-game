@@ -34,7 +34,7 @@ async function ask(options: string[]): Promise<number> {
   }
 }
 
-console.log(`VIEWING KEY, проверка логики. Расшифровка: ${source === 'live' ? 'настоящим ключом' : 'сохранённая'}`)
+console.log(`zcash-game, проверка логики. Расшифровка: ${source === 'live' ? 'настоящим ключом' : 'сохранённая'}`)
 let s = newGame()
 for (;;) {
   const v = view(s, data)
