@@ -6,10 +6,10 @@
 //
 // Состояние это обычный JSON: его можно сохранить и загрузить.
 
-import { addrId, buildGraph, payees, type Payee } from '../core/graph.ts'
+import { addrId, buildGraph, payees, type TimedTx } from '../core/graph.ts'
 import { visibleSteps, withTxs, type ShownStep } from '../core/story.ts'
 import type { CaseFile, Disclosure, Graph, PublicTx, Step } from '../core/types.ts'
-import { DECISIONS, TRUST, type DecisionId, type TargetId } from './content.ts'
+import { DECISIONS, HUNT_DAYS, MAX_TRIES, TRUST, type DecisionId, type TargetId } from './content.ts'
 import { courtFile, disputable, judge, lessons, policeFile, progress, type Dispute, type Lesson, type Progress, type Verdict } from './court.ts'
 
 export type KeyKind = 'full' | 'incoming'
@@ -28,26 +28,45 @@ export interface GameData {
 
 export type Phase = 'prologue' | `hunt:${TargetId}` | DecisionId | 'defense' | 'court' | 'end'
 
+/** Цели, которых можно обмануть. У третьей публичных платежей нет. */
+export type Victim = 'target1' | 'target2'
+
+/** Письмо жертве: от чьего имени, на какую сумму (zatoshi) и в какой день (ГГГГ-ММ-ДД). */
+export interface Pitch {
+  as: string
+  amount: number
+  day: string
+}
+
 export interface GameState {
   phase: Phase
   choices: Partial<Record<DecisionId, string>>
-  /** Неверные догадки по каждой цели: адреса, за которые уже пробовали себя выдать. */
-  wrong: Record<'target1' | 'target2', string[]>
+  /** Неудачные письма каждой цели. */
+  wrong: Record<Victim, Pitch[]>
+  /** Расследование текущей цели: какие адреса игрок открыл и какие пары счёл одним владельцем. */
+  board: { opened: string[]; linked: [string, string][] }
   /** Оспоренная улика. null: защита промолчала или до неё ещё не дошло. */
   dispute: string | null
 }
 
 export type Action =
   | { type: 'continue' }
-  /** Притвориться владельцем этого адреса. */
-  | { type: 'attack'; as: string }
+  /** Посмотреть все платежи адреса, который уже виден. */
+  | { type: 'open'; address: string }
+  /** Отметить, что у двух адресов один владелец. */
+  | { type: 'link'; a: string; b: string }
+  /** Написать жертве от чужого имени. */
+  | ({ type: 'attack' } & Pitch)
   | { type: 'choose'; option: string }
   /** Оспорить улику из view.disputes. null: ничего не оспаривать. */
   | { type: 'dispute'; id: string | null }
 
 export type GameEvent =
-  /** own: это адрес самой жертвы. stranger: платили один раз, письму не поверят. */
-  | { type: 'attack'; target: TargetId; result: 'ok' | 'own' | 'stranger' }
+  /** false: эти адреса ни разу не тратили монеты вместе, вывод не засчитан. */
+  | { type: 'link'; proven: boolean }
+  | { type: 'attack'; target: Victim; result: AttackResult }
+  /** Попытки кончились, игра идёт дальше. Как это объяснить игроку, решает сценарист. */
+  | { type: 'out-of-tries'; target: Victim }
   | { type: 'chose'; decision: DecisionId; option: string }
   | { type: 'trust'; from: number; to: number }
   /** AQYL продвинулся или потерял след. */
@@ -56,10 +75,18 @@ export type GameEvent =
   | { type: 'dispute'; result: 'ok' | 'weak' | 'caught' }
   | { type: 'phase'; phase: Phase }
 
+/**
+ * own: это адрес самой жертвы. stranger: ему платили один раз.
+ * amount: сумма не та, что обычно. day: в этот день счёта не ждут.
+ * Сообщается только первая ошибка, в этом порядке.
+ */
+export type AttackResult = 'ok' | 'own' | 'stranger' | 'amount' | 'day'
+
 export const newGame = (): GameState => ({
   phase: 'prologue',
   choices: {},
   wrong: { target1: [], target2: [] },
+  board: { opened: [], linked: [] },
   dispute: null,
 })
 
@@ -72,6 +99,7 @@ export function trustOf(s: GameState): number {
 
 export const isDecision = (p: Phase): p is DecisionId => p in DECISIONS
 const targetOf = (p: Phase) => (p.startsWith('hunt:') ? (p.slice(5) as TargetId) : null)
+const victimOf = (p: Phase): Victim | null => (p === 'hunt:target1' ? 'target1' : p === 'hunt:target2' ? 'target2' : null)
 
 const ORDER: Phase[] = [
   'prologue', 'hunt:target1', 'hunt:target2', 'receive', 'hunt:target3',
@@ -108,24 +136,40 @@ export function act(s: GameState, a: Action, d: GameData): { state: GameState; e
 
   const go = (p: Phase) => {
     next.phase = p
+    next.board = { opened: [], linked: [] }
     events.push({ type: 'phase', phase: p })
   }
   const advance = () => go(ORDER.slice(ORDER.indexOf(next.phase) + 1).find((p) => !skipped(p, next.choices))!)
 
-  const target = targetOf(s.phase)
+  const victim = victimOf(s.phase)
   if (a.type === 'continue' && WATCH.includes(s.phase)) advance()
   else if (a.type === 'choose' && isDecision(s.phase) && Object.hasOwn(DECISIONS[s.phase].options, a.option)) {
     next.choices[s.phase] = a.option
     events.push({ type: 'chose', decision: s.phase, option: a.option })
     advance()
-  } else if (a.type === 'attack' && (target === 'target1' || target === 'target2')) {
-    const pick = huntOptions(s, d).find((p) => p.address === a.as)
-    if (!pick) throw new Error('жертва не платила на этот адрес')
-    if (s.wrong[target].includes(a.as)) throw new Error('за него уже пробовали себя выдать')
-    const result = pick.own ? 'own' : pick.count < 2 ? 'stranger' : 'ok'
-    events.push({ type: 'attack', target, result })
-    if (result === 'ok') advance()
-    else next.wrong[target].push(a.as)
+  } else if (victim && a.type === 'open') {
+    const b = boardOf(victim, s, d)
+    if (!b.seen.has(a.address)) throw new Error('этого адреса ещё нет на доске')
+    if (b.opened.includes(a.address)) throw new Error('этот адрес уже открыт')
+    next.board.opened.push(a.address)
+  } else if (victim && a.type === 'link') {
+    const b = boardOf(victim, s, d)
+    if (a.a === a.b || !b.seen.has(a.a) || !b.seen.has(a.b)) throw new Error('нужны два разных адреса с доски')
+    if (isLinked(s, a.a, a.b)) throw new Error('эти адреса уже связаны')
+    const proven = b.txs.some((t) => [a.a, a.b].every((x) => t.from.includes(x)))
+    if (proven) next.board.linked.push([a.a, a.b])
+    events.push({ type: 'link', proven })
+  } else if (victim && a.type === 'attack') {
+    const b = boardOf(victim, s, d)
+    const pitch: Pitch = { as: a.as, amount: a.amount, day: a.day }
+    if (!b.payees.some((p) => p.address === a.as) || !b.amounts.includes(a.amount) || !b.days.includes(a.day)) throw new Error('такого варианта письма нет')
+    if (s.wrong[victim].some((w) => samePitch(w, pitch))) throw new Error('такое письмо уже отправляли')
+    const result = answer(victim, pitch, s, d)
+    events.push({ type: 'attack', target: victim, result })
+    if (result !== 'ok') next.wrong[victim].push(pitch)
+    const last = next.wrong[victim].length >= MAX_TRIES
+    if (last) events.push({ type: 'out-of-tries', target: victim })
+    if (result === 'ok' || last) advance()
   } else if (a.type === 'dispute' && s.phase === 'defense') {
     const pick = disputable(s, d).find((x) => x.id === a.id)
     if (a.id !== null && !pick) throw new Error('такой улики нет')
@@ -154,7 +198,10 @@ export function restore(text: string): GameState | null {
     const s = JSON.parse(text) as GameState
     const now = ORDER.indexOf(s.phase)
     if (now < 0 || !(s.dispute === null || typeof s.dispute === 'string')) return null
-    if (![s.wrong.target1, s.wrong.target2].every((w) => Array.isArray(w) && w.every((x) => typeof x === 'string'))) return null
+    const isPitch = (x: Pitch) => typeof x.as === 'string' && typeof x.amount === 'number' && typeof x.day === 'string'
+    if (![s.wrong.target1, s.wrong.target2].every((w) => Array.isArray(w) && w.length <= MAX_TRIES && w.every(isPitch))) return null
+    const { opened, linked } = s.board
+    if (![opened, linked].every(Array.isArray) || ![...opened, ...linked.flat()].every((x) => typeof x === 'string') || !linked.every((x) => x.length === 2)) return null
     const choices: GameState['choices'] = {}
     for (const p of ORDER.slice(0, now).filter(isDecision)) {
       if (skipped(p, choices)) continue
@@ -163,28 +210,81 @@ export function restore(text: string): GameState | null {
       choices[p] = o
     }
     if (skipped(s.phase, choices) || Object.keys(s.choices).length !== Object.keys(choices).length) return null
-    return { phase: s.phase, choices, wrong: { target1: s.wrong.target1, target2: s.wrong.target2 }, dispute: s.dispute }
+    return { phase: s.phase, choices, wrong: { target1: s.wrong.target1, target2: s.wrong.target2 }, board: { opened, linked }, dispute: s.dispute }
   } catch {
     return null
   }
 }
 
-/** За кого можно себя выдать. У shielded-цели список пуст: публичных платежей нет. */
-function huntOptions(s: GameState, d: GameData): Payee[] {
-  const t = targetOf(s.phase)
-  // По алфавиту: порядок по числу платежей сразу выдавал бы ответ.
-  return t ? payees(huntGraph(t, s, d), d.cast[t].taddrs[0]).sort((a, b) => (a.address < b.address ? -1 : 1)) : []
+const noFile: CaseFile = { claims: [], keys: [], refutations: [] }
+const samePitch = (a: Pitch, b: Pitch) => a.as === b.as && a.amount === b.amount && a.day === b.day
+const isLinked = (s: GameState, a: string, b: string) => s.board.linked.some((l) => l.includes(a) && l.includes(b))
+
+const huntTxs = (t: TargetId, s: GameState, d: GameData): TimedTx[] =>
+  withTxs(stepsOf(s, d).filter((x) => x.when.includes(`met:${t}`)), d.txids, d.ledger)
+
+/** Платёж так, как его видно в обозревателе блоков. Сдача опущена. */
+export interface BoardTx {
+  txid: string
+  /** Время по сюжету, секунды. */
+  at: number
+  /** Адреса, с которых потратили монеты. Если их несколько, у них один владелец. */
+  from: string[]
+  to: { address: string; value: number }[]
 }
 
-const noFile: CaseFile = { claims: [], keys: [], refutations: [] }
+/** Всё, что игрок раскопал о жертве, и из чего он может собрать письмо. */
+function boardOf(v: Victim, s: GameState, d: GameData) {
+  const target = d.cast[v].taddrs[0]
+  const opened = [target, ...s.board.opened]
+  const found = huntTxs(v, s, d).filter((t) => [...t.vin, ...t.vout].some((x) => x.address && opened.includes(x.address)))
+  const txs: BoardTx[] = found.map((t) => {
+    const from = [...new Set(t.vin.flatMap((i) => i.address ?? []))]
+    return { txid: t.txid, at: t.at, from, to: t.vout.flatMap((o) => (o.address && !from.includes(o.address) ? [{ address: o.address, value: o.value }] : [])) }
+  })
+  // Общего владельца игрок отмечает сам, поэтому готовые связи убираем.
+  const full = buildGraph(found, noFile)
+  const graph: Graph = { ...full, links: full.links.filter((l) => isLinked(s, l.a.slice(5), l.b.slice(5))) }
+  return {
+    opened, txs, graph,
+    seen: new Set([target, ...txs.flatMap((t) => [...t.from, ...t.to.map((o) => o.address)])]),
+    // По алфавиту: порядок по числу платежей сразу выдавал бы ответ.
+    payees: payees(graph, target).filter((p) => !p.own).sort((a, b) => (a.address < b.address ? -1 : 1)),
+    amounts: [...new Set(txs.flatMap((t) => t.to.map((o) => o.value)))].sort((a, b) => a - b),
+    days: HUNT_DAYS[v],
+  }
+}
 
-function huntGraph(t: TargetId, s: GameState, d: GameData): Graph {
-  return graphOf(stepsOf(s, d).filter((x) => x.when.includes(`met:${t}`)), noFile, d)
+/** Что ответит жертва. Считается по всей её истории, а не по тому, что игрок успел открыть. */
+function answer(v: Victim, p: Pitch, s: GameState, d: GameData): AttackResult {
+  const who = payees(buildGraph(huntTxs(v, s, d), noFile), d.cast[v].taddrs[0]).find((x) => x.address === p.as)
+  if (!who || who.own) return 'own'
+  if (who.count < 2) return 'stranger'
+  const loot = d.steps.find((x): x is ShownStep => !x.hidden && x.when.includes(`robbed:${v}`))!
+  if (p.amount !== Math.round(Number(loot.taz) * 1e8)) return 'amount'
+  return p.day === loot.storyTime.slice(0, 10) ? 'ok' : 'day'
 }
 
 export const stepsOf = (s: GameState, d: GameData): ShownStep[] => visibleSteps(d.steps, factsOf(s))
 export const graphOf = (steps: ShownStep[], file: CaseFile, d: GameData): Graph =>
   buildGraph(withTxs(steps, d.txids, d.ledger), file)
+
+export interface Hunt {
+  /** Чьи платежи уже открыты. Цель открыта сразу. */
+  opened: string[]
+  txs: BoardTx[]
+  /** Пары адресов, которые игрок признал одним владельцем. */
+  linked: [string, string][]
+  /** Кого можно изобразить: сколько раз и на какую сумму ему платили с известных игроку адресов цели. */
+  payees: { address: string; count: number; total: number }[]
+  /** Варианты суммы: все, что видны в открытых платежах. */
+  amounts: number[]
+  /** Варианты дня. */
+  days: string[]
+  /** Неудачные письма и сколько попыток осталось. */
+  tried: Pitch[]
+  triesLeft: number
+}
 
 export interface View {
   phase: Phase
@@ -195,8 +295,8 @@ export interface View {
   revealed: Graph | null
   /** Адрес цели, известный игроку. У третьей цели он shielded. */
   target: { id: TargetId; address: string } | null
-  /** Кого можно изобразить: сколько раз и на какую сумму ему платили. */
-  attack: { address: string; count: number; total: number; tried: boolean }[]
+  /** Расследование. Только пока игрок охотится на первую или вторую цель. */
+  hunt: Hunt | null
   decision: { id: DecisionId; question: string; options: { id: string; text: string }[] } | null
   canContinue: boolean
   trust: number
@@ -214,17 +314,27 @@ export function view(s: GameState, d: GameData): View {
   const t = targetOf(s.phase)
   const over = ORDER.indexOf(s.phase) >= ORDER.indexOf('defense')
   const hunting = !progressIn(s)
-  const tried = t && t !== 'target3' ? s.wrong[t] : []
+  const victim = victimOf(s.phase)
+  const board = victim && boardOf(victim, s, d)
   const steps = stepsOf(s, d)
   const key = s.choices.key
 
   return {
     phase: s.phase,
     observer: over ? 'court' : hunting ? 'player' : 'aqyl',
-    graph: t ? huntGraph(t, s, d) : graphOf(steps, hunting ? noFile : over ? courtFile(s, d, false) : policeFile(d), d),
+    graph: board ? board.graph : t ? buildGraph(huntTxs(t, s, d), noFile) : graphOf(steps, hunting ? noFile : over ? courtFile(s, d, false) : policeFile(d), d),
     revealed: over && (key === 'full' || key === 'incoming') ? graphOf(steps, courtFile(s, d, true), d) : null,
     target: t && { id: t, address: t === 'target3' ? d.cast[t].shielded : d.cast[t].taddrs[0] },
-    attack: huntOptions(s, d).map(({ address, count, total }) => ({ address, count, total, tried: tried.includes(address) })),
+    hunt: board && {
+      opened: board.opened,
+      txs: board.txs,
+      linked: s.board.linked,
+      payees: board.payees.map(({ address, count, total }) => ({ address, count, total })),
+      amounts: board.amounts,
+      days: board.days,
+      tried: s.wrong[victim!],
+      triesLeft: MAX_TRIES - s.wrong[victim!].length,
+    },
     decision: isDecision(s.phase)
       ? {
           id: s.phase,

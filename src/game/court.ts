@@ -131,7 +131,7 @@ export function disputable(s: GameState, d: GameData): (Dispute & { strength: nu
 function evidence(s: GameState, d: GameData, withKey: boolean): CaseFile {
   const file = policeFile(d)
   const [first, second] = d.cast.player_main.taddrs
-  const letters = (wrong: string[]) => Math.min(EVIDENCE.lettersMax, EVIDENCE.letters + wrong.length * EVIDENCE.lettersPerMistake)
+  const letters = (wrong: unknown[]) => Math.min(EVIDENCE.lettersMax, EVIDENCE.letters + wrong.length * EVIDENCE.lettersPerMistake)
   const say = (b: string, weight: number, source: string, a = PLAYER) => file.claims.push({ a, b: addrId(b), weight, source })
 
   say(first, letters(s.wrong.target1), LETTERS[0])

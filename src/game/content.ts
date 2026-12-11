@@ -10,6 +10,17 @@ export const TARGETS: Record<TargetId, { name: string; intel: string; robbable: 
   target3: { name: 'Цель 3', intel: 'На сайте только shielded-адрес.', robbable: false },
 }
 
+/**
+ * Варианты дня для письма. Значения временные, их задаёт сценарист.
+ * Верный день движок берёт из storyTime шага с условием robbed:… в scenario.json, он обязан быть в списке.
+ */
+export const HUNT_DAYS: Record<'target1' | 'target2', string[]> = {
+  target1: ['2026-02-23', '2026-03-03', '2026-03-10'],
+  target2: ['2026-03-02', '2026-03-17', '2026-03-24'],
+}
+/** После стольких неудач охота заканчивается сама, чтобы не было тупика. */
+export const MAX_TRIES = 3
+
 export const DECISIONS: Record<DecisionId, { question: string; options: Record<string, string> }> = {
   receive: {
     question: 'Куда принять деньги второй жертвы?',

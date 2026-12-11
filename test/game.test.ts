@@ -12,14 +12,22 @@ const data = loadData()
 const t = (name: string, i = 0) => data.cast[name].taddrs[i]
 const sealed = (g: Graph) => g.nodes.flatMap((n) => (n.kind === 'sealed' ? [n] : []))
 
+const RIGHT = {
+  target1: { type: 'attack', as: t('target1_supplier'), amount: 800_000, day: '2026-03-03' },
+  target2: { type: 'attack', as: t('target2_supplier'), amount: 1_200_000, day: '2026-03-17' },
+} as const
+const open = (s: GameState, who: string) => act(s, { type: 'open', address: t(who) }, data).state
+const link = (s: GameState, a: string, b: string) => act(s, { type: 'link', a: t(a), b: t(b) }, data)
+const counts = (s: GameState) => Object.fromEntries(view(s, data).hunt!.payees.map((p) => [Object.keys(data.cast).find((n) => t(n) === p.address), p.count]))
+
 /** Пройти игру действиями. Проверяет заодно, что каждая фаза показывается. */
 function play(choices: GameState['choices'], see: (s: GameState) => void = () => {}, dispute: string | null = null): GameState {
   let s = newGame()
   for (let i = 0; s.phase !== 'end'; i++) {
     assert.ok(i < 30, 'игра зациклилась')
     see(s)
-    if (s.phase === 'hunt:target1') s = act(s, { type: 'attack', as: t('target1_supplier') }, data).state
-    else if (s.phase === 'hunt:target2') s = act(s, { type: 'attack', as: t('target2_supplier') }, data).state
+    if (s.phase === 'hunt:target1') s = act(s, RIGHT.target1, data).state
+    else if (s.phase === 'hunt:target2') s = act(s, RIGHT.target2, data).state
     else if (isDecision(s.phase)) s = act(s, { type: 'choose', option: choices[s.phase]! }, data).state
     else if (s.phase === 'defense') s = act(s, { type: 'dispute', id: dispute }, data).state
     else s = act(s, { type: 'continue' }, data).state
@@ -62,36 +70,72 @@ test('AQYL продвигается от решений игрока', () => {
   assert.ok(see({ ...hidden, hide: 'together' }).linked > 0.9)
 })
 
-test('первая цель: поставщик подходит, разовый магазин нет', () => {
+test('письмо: ошибка в имени, сумме и дне даёт разный ответ', () => {
   const s = at('hunt:target1')
-  const miss = act(s, { type: 'attack', as: t('target1_shop') }, data)
-  assert.equal(miss.state.phase, 'hunt:target1')
-  assert.ok(trustOf(miss.state) < trustOf(s))
-  assert.ok(miss.events.some((e) => e.type === 'attack' && e.result === 'stranger'))
-  assert.throws(() => act(miss.state, { type: 'attack', as: t('target1_shop') }, data), 'второй раз за того же нельзя')
-  assert.deepEqual(view(miss.state, data).attack.map((x) => x.tried), view(s, data).attack.map((x) => x.address === t('target1_shop')))
+  const send = (x: object) => act(s, { ...RIGHT.target1, ...x }, data)
+  for (const [x, result] of [[{ as: t('target1_shop') }, 'stranger'], [{ amount: 300_000 }, 'amount'], [{ day: '2026-03-10' }, 'day']] as const) {
+    const miss = send(x)
+    assert.equal(miss.state.phase, 'hunt:target1')
+    assert.ok(trustOf(miss.state) < trustOf(s))
+    assert.ok(miss.events.some((e) => e.type === 'attack' && e.result === result), result)
+    assert.equal(view(miss.state, data).hunt!.triesLeft, 2)
+    assert.throws(() => act(miss.state, { ...RIGHT.target1, ...x }, data), 'то же письмо второй раз')
+  }
+  assert.equal(send({}).state.phase, 'hunt:target2')
+  assert.throws(() => send({ amount: 1 }))
+  assert.throws(() => send({ day: '2026-01-01' }))
 })
 
-test('порядок вариантов не подсказывает ответ', () => {
-  const lists = (['hunt:target1', 'hunt:target2'] as const).map((p) => view(at(p), data).attack)
-  for (const list of lists) assert.deepEqual(list.map((x) => x.address), list.map((x) => x.address).sort())
+test('три неудачи: игра идёт дальше', () => {
+  let s = at('hunt:target1')
+  for (const day of ['2026-02-23', '2026-03-10']) s = act(s, { ...RIGHT.target1, day }, data).state
+  const last = act(s, { ...RIGHT.target1, amount: 300_000 }, data)
+  assert.equal(last.state.phase, 'hunt:target2')
+  assert.ok(last.events.some((e) => e.type === 'out-of-tries'))
+  assert.deepEqual(restore(JSON.stringify(last.state)), last.state)
 })
 
-test('вторая цель: ложный след это его собственный адрес', () => {
-  const s = at('hunt:target2')
-  const v = view(s, data)
-  assert.equal(v.attack.length, 3)
-  const decoy = act(s, { type: 'attack', as: t('target2_decoy') }, data)
-  assert.ok(decoy.events.some((e) => e.type === 'attack' && e.result === 'own'))
-  assert.ok(!('own' in v.attack[0]), 'подсказка не должна утечь в интерфейс')
+test('вторая цель: ложный след вскрывает только расследование', () => {
+  let s = at('hunt:target2')
+  // С одного адреса самым частым получателем кажется приманка.
+  assert.deepEqual(counts(s), { target2_decoy: 3, target2_supplier: 2 })
+  assert.throws(() => open(s, 'target2_tax'), 'этого адреса ещё не видно')
+  assert.equal(link(s, 'target2', 'target2_decoy').state.board.linked.length, 0, 'перевод ещё не значит общий владелец')
+  const bait = act(s, { ...RIGHT.target2, as: t('target2_decoy') }, data)
+  assert.ok(bait.events.some((e) => e.type === 'attack' && e.result === 'own'))
+
+  s = link(s, 'target2', 'target2_b').state
+  s = open(s, 'target2_b')
+  assert.deepEqual(counts(s), { target2_decoy: 3, target2_supplier: 3, target2_tax: 1 })
+  s = link(s, 'target2_b', 'target2_decoy').state
+  assert.deepEqual(counts(s), { target2_supplier: 3, target2_tax: 1 })
+  assert.deepEqual(restore(JSON.stringify(s)), s)
+  assert.equal(act(s, RIGHT.target2, data).state.phase, 'receive')
+})
+
+test('интерфейс не получает готового ответа', () => {
+  for (const p of ['hunt:target1', 'hunt:target2'] as const) {
+    const { hunt, graph } = view(at(p), data)
+    assert.deepEqual(hunt!.payees.map((x) => x.address), hunt!.payees.map((x) => x.address).sort())
+    assert.ok(hunt!.payees.every((x) => !('own' in x)))
+    assert.equal(graph.links.length, 0, 'общего владельца отмечает игрок')
+  }
+})
+
+test('верное письмо повторяет настоящие платежи жертвы', () => {
+  for (const v of ['target1', 'target2'] as const) {
+    const bills = data.steps.flatMap((s) => (s.id.startsWith(`t${v.slice(-1)}_invoice`) && !s.hidden ? [s] : []))
+    assert.ok(bills.every((b) => Math.round(Number(b.taz) * 1e8) === RIGHT[v].amount))
+    assert.ok(view(at(`hunt:${v}`), data).hunt!.days.includes(RIGHT[v].day))
+  }
 })
 
 test('третья цель: одни «????», атаковать некого', () => {
   const v = view(at('hunt:target3'), data)
-  assert.equal(v.attack.length, 0)
+  assert.equal(v.hunt, null)
   assert.equal(v.graph.payments.length, 0)
   assert.equal(sealed(v.graph).length, 2)
-  assert.throws(() => act(at('hunt:target3'), { type: 'attack', as: t('target1_supplier') }, data))
+  assert.throws(() => act(at('hunt:target3'), RIGHT.target1, data))
 })
 
 test('полный ключ открывает все закрытые операции старого счёта', () => {
@@ -166,7 +210,8 @@ test('сохранение читается в любой фазе, испорч
   const s = at('hide')
   for (const bad of ['', 'null', '{}', '[]', JSON.stringify({ ...s, phase: 'нет' }), JSON.stringify({ ...s, choices: {} }),
     JSON.stringify({ ...s, choices: { ...s.choices, dest: 'toString' } }), JSON.stringify({ ...s, choices: { ...s.choices, key: 'full' } }),
-    JSON.stringify({ ...s, wrong: { target1: 0, target2: 0 } })])
+    JSON.stringify({ ...s, wrong: { target1: 0, target2: 0 } }), JSON.stringify({ ...s, board: undefined }),
+    JSON.stringify({ ...s, board: { opened: [1], linked: [] } }), JSON.stringify({ ...s, wrong: { target1: ['x'], target2: [] } })])
     assert.equal(restore(bad), null, bad)
 })
 

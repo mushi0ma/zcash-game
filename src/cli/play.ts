@@ -3,7 +3,7 @@
 import { createInterface } from 'node:readline/promises'
 import type { Graph } from '../core/types.ts'
 import { ENDINGS, DECISIONS, TARGETS } from '../game/content.ts'
-import { act, newGame, view, type Action } from '../game/engine.ts'
+import { act, newGame, view, type Action, type AttackResult } from '../game/engine.ts'
 import { loadData, source } from './data.ts'
 
 const data = loadData()
@@ -34,13 +34,24 @@ async function ask(options: string[]): Promise<number> {
   }
 }
 
+const ANSWERS: Record<AttackResult, string> = {
+  ok: 'Верно.',
+  own: 'Неверно: это адрес самой цели.',
+  stranger: 'Неверно: этому получателю платили один раз.',
+  amount: 'Неверная сумма.',
+  day: 'Неверный день.',
+}
+
 console.log(`zcash-game, проверка логики. Расшифровка: ${source === 'live' ? 'настоящим ключом' : 'сохранённая'}`)
 let s = newGame()
 for (;;) {
   const v = view(s, data)
   console.log(`\n── ${v.phase} · глазами: ${v.observer} · доверие Дамира ${v.trust}`)
   if (v.target) console.log(`${TARGETS[v.target.id].name}. ${TARGETS[v.target.id].intel} Адрес ${v.target.address.slice(0, 14)}…`)
-  if (v.phase !== 'end') show(v.graph)
+  if (v.hunt) {
+    for (const t of v.hunt.txs) console.log(`   ${new Date(t.at * 1000).toISOString().slice(0, 10)}  ${t.from.map(short).join(' + ')} → ${t.to.map((o) => `${short(o.address)}  ${taz(o.value)}`).join(', ')}`)
+    for (const l of v.hunt.linked) console.log(`   один владелец: ${l.map(short).join(' и ')}`)
+  } else if (v.phase !== 'end') show(v.graph)
   if (v.revealed && v.phase !== 'end') {
     console.log('  ── у следствия viewing key ──')
     show(v.revealed)
@@ -65,10 +76,21 @@ for (;;) {
   if (v.decision) {
     console.log(v.decision.question)
     a = { type: 'choose', option: v.decision.options[await ask(v.decision.options.map((o) => o.text))].id }
-  } else if (v.attack.length) {
-    console.log('За кого себя выдать?')
-    const left = v.attack.filter((x) => !x.tried)
-    a = { type: 'attack', as: left[await ask(left.map((x) => `${x.address.slice(0, 12)}…  платежей ${x.count}, всего ${taz(x.total)}`))].address }
+  } else if (v.hunt) {
+    const h = v.hunt
+    const seen = [...new Set([v.target!.address, ...h.txs.flatMap((t) => [...t.from, ...t.to.map((o) => o.address)])])]
+    const closed = seen.filter((x) => !h.opened.includes(x))
+    const pick = async (title: string, list: string[]) => (console.log(title), ask(list))
+    const todo = await pick(`Осталось попыток: ${h.triesLeft}`, ['Написать жертве от чужого имени', 'Отметить: у двух адресов один владелец', ...closed.map((x) => `Открыть ${short(x)}`)])
+    if (todo > 1) a = { type: 'open', address: closed[todo - 2] }
+    else if (todo === 1) a = { type: 'link', a: seen[await pick('Первый адрес', seen.map(short))], b: seen[await pick('Второй адрес', seen.map(short))] }
+    else
+      a = {
+        type: 'attack',
+        as: h.payees[await pick('От чьего имени?', h.payees.map((x) => `${short(x.address)}  платежей ${x.count}, всего ${taz(x.total)}`))].address,
+        amount: h.amounts[await pick('На какую сумму?', h.amounts.map(taz))],
+        day: h.days[await pick('Когда?', h.days)],
+      }
   } else if (v.phase === 'defense') {
     console.log('Что оспорить?')
     const i = await ask(['Ничего', ...v.disputes.map((x) => `${x.text} (${short(x.a)} ~ ${short(x.b)})`)])
@@ -78,9 +100,19 @@ for (;;) {
     await ask(['Дальше'])
     a = { type: 'continue' }
   }
-  const r = act(s, a, data)
-  for (const e of r.events) if (e.type === 'dispute') console.log({ ok: 'Улика ослабла.', weak: 'Почти не подействовало.', caught: 'Ключ показал, что это ложь.' }[e.result])
-  for (const e of r.events) if (e.type === 'attack') console.log({ ok: 'Сработало.', own: 'Это его же адрес. Он насторожился.', stranger: 'Этому получателю платили один раз. Не поверил.' }[e.result])
+  let r
+  try {
+    r = act(s, a, data)
+  } catch (e) {
+    console.log(`Нельзя: ${(e as Error).message}.`)
+    continue
+  }
+  for (const e of r.events) {
+    if (e.type === 'dispute') console.log({ ok: 'Улика ослабла.', weak: 'Почти не подействовало.', caught: 'Ключ показал, что это ложь.' }[e.result])
+    if (e.type === 'link') console.log(e.proven ? 'Засчитано: они тратили монеты вместе.' : 'Не доказано: вместе они монеты не тратили.')
+    if (e.type === 'attack') console.log(ANSWERS[e.result])
+    if (e.type === 'out-of-tries') console.log('Попытки кончились.')
+  }
   s = r.state
 }
 rl?.close()
