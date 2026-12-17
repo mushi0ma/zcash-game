@@ -77,6 +77,7 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
     assert.equal(Boolean(current.hunt), board, model)
     assert.equal(current.time === null, player, model)
     assert.equal(current.progress === null, player, model)
+    if (current.phase !== 'end') assert.equal(current.yearsWithoutDispute, null, model)
     const decision = !trial && !watch && !board
     assert.equal(current.decision?.id ?? null, decision ? state.phase : null, model)
     if (decision) assert(current.decision.options.length > 0, model)
@@ -276,6 +277,7 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
     assert.equal(ids.filter((id) => id.startsWith('later_')).length, choices.cash === 'later' ? current.view.time : 0)
 
     const replies = []
+    let silent
     for (const pick of [null, ...current.view.disputes]) {
       const court = step(current, { type: 'dispute', id: pick?.id ?? null })
       assert.throws(() => tryStep(court.state, { type: 'dispute', id: null }))
@@ -288,6 +290,12 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
       const verdict = court.view.verdict
       assert.deepEqual(verdict, end.view.verdict)
       assert(verdict.years >= 2 && verdict.years <= 10)
+      if (pick === null) silent = end.view
+      assert.equal(end.view.yearsWithoutDispute, silent.verdict.years, 'База сравнения при молчании')
+      assert.deepEqual(end.view.lessons, silent.lessons, 'Возражение не меняет набор альтернатив')
+      for (const lesson of end.view.lessons) {
+        assert(lesson.yearsSaved > 0 && silent.verdict.years - lesson.yearsSaved >= 2)
+      }
       const money = verdict.money
       assert.equal(money.found, verdict.charges.find((charge) => charge.id === 'laundering').status === 'proven')
       assert.equal(money.kept, money.found ? 0 : Math.round(money.out * (choices.dest === 'drop' ? 0.7 : 1)))

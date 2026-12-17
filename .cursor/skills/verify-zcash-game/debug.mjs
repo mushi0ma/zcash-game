@@ -88,6 +88,28 @@ export async function verifyDebug({ url, browser, phases, withPage, requireThat 
     await page.getByRole('button', { name: 'View', exact: true }).click()
     requireThat(await controls('after').isVisible() && JSON.parse(await controls('after').innerText()).phase === 'hunt:target2'
       && await digest() === beforeInspect, 'Просмотр узла и снимков должен сохранить кадр.')
+    const names = () => controls('left').locator('option').allTextContents()
+    const labels = await names()
+    requireThat(labels.map(label => label.split(' ')[0]).join() === 'A1,A2,A3,A4'
+      && (await controls('actions').textContent()).includes('T5 · ')
+      && await diagram.locator('.vertex').filter({ hasText: /^A4/ }).count() === 1, 'Обозначения на доске и в действиях должны совпадать.')
+    await page.getByRole('button', { name: 'Граф', exact: true }).click()
+    await controls('filter').fill('T5')
+    requireThat(await controls('graph').getByText('Переводы · 1', { exact: true }).isVisible()
+      && await controls('graph').getByText('Входы A1 + A4', { exact: true }).isVisible(),
+      'На T5 один перевод с двумя входами A1 и A4.')
+    const checkPair = async (message) => {
+      await controls('left').selectOption({ label: labels[3] })
+      await controls('right').selectOption({ label: labels[1] })
+      await controls('link').click()
+      requireThat((await controls('events').textContent()).includes(message)
+        && (await controls('attack').textContent()).includes('осталось 3'), 'Проверка пары A4 и A2 должна учитывать только открытые операции и сохранить три попытки.')
+    }
+    await checkPair('В открытых операциях общего входа пока нет')
+    await controls('address').selectOption({ label: labels[3] })
+    await controls('open').click()
+    requireThat((await names()).slice(0, 4).join() === labels.join(), 'Открытие адреса изменило метки на доске.')
+    await checkPair('Общий вход подтверждён')
     await page.setViewportSize({ width: 320, height: 680 })
     await controls('jump').selectOption('defense')
     await phaseIs('defense')
@@ -112,13 +134,45 @@ export async function verifyDebug({ url, browser, phases, withPage, requireThat 
     await phaseIs('defense')
     const beforeDefense = await digest()
     const publicLinks = Number(await controls('link-count').innerText())
+    const hiddenClue = '4'
+    const publicOnly = () => controls('app').evaluate(app => !app.outerHTML.includes('wallet:player'))
+    const checkHidden = async () => {
+      requireThat(await controls('dispute').inputValue() === hiddenClue
+        && await publicOnly() && !await controls('filter').inputValue() && !await controls('path').textContent() && !await diagram.locator('.marked').count(),
+      'Пятая улика должна оставаться выбранной без скрытого узла в DOM и без подсветки.')
+    }
+    await controls('dispute').selectOption(hiddenClue)
+    await checkHidden()
+    await controls('reveal').check()
+    requireThat((await controls('path').textContent()).includes('wallet:player')
+      && await diagram.locator('.edges .marked').count() > 0, 'Раскрытие должно показать связь выбранной улики.')
+    await diagram.locator('button[title$="wallet:player"]').click()
+    requireThat(await controls('filter').inputValue() === 'wallet:player', 'Фильтр должен показывать выбранный раскрытый счёт.')
+    await controls('reveal').uncheck()
+    await checkHidden()
+    await controls('challenge').click()
+    await phaseIs('court')
+    requireThat((await controls('events').textContent()).includes('Возражение · weak') && await publicOnly(),
+      'Возражение должно применить пятую улику и сохранить публичный режим для обоих снимков.')
+    await controls('back').click()
+    await phaseIs('defense')
+    await waitText(page, '#digest', beforeDefense)
+    requireThat(await publicOnly(), 'Возврат в защиту оставил скрытый узел в панели.')
+
+    await open(defensePath)
+    await phaseIs('defense')
+    const showCharge = async () => {
+      await page.getByRole('button', { name: 'Обвинения', exact: true }).click()
+      await controls('verdict').getByRole('button', { name: 'Показать', exact: true }).first().click()
+      requireThat(await controls('facts').isVisible() && await diagram.locator('.marked').count() > 0, 'Путь должен выделяться на доске.')
+    }
+    await showCharge()
+    requireThat(!await controls('reveal').isChecked() && await publicOnly(), 'Подсветка эпизода сама включила раскрытие.')
     await controls('reveal').check()
     requireThat(Number(await controls('link-count').innerText()) > publicLinks, 'Граф и счётчики должны отразить раскрытие.')
-    await page.getByRole('button', { name: 'Обвинения', exact: true }).click()
-    await controls('verdict').getByRole('button', { name: 'Показать', exact: true }).first().click()
-    requireThat(await controls('facts').isVisible() && await diagram.locator('.marked').count() > 0, 'Путь должен выделяться на доске.')
+    await showCharge()
     await controls('reveal').uncheck()
-    requireThat(Number(await controls('link-count').innerText()) === publicLinks && await digest() === beforeDefense,
+    requireThat(Number(await controls('link-count').innerText()) === publicLinks && await digest() === beforeDefense && await publicOnly(),
       'Повторное скрытие должно вернуть исходную проекцию без игрового хода.')
     const history = await controls('history').innerText()
     requireThat(history.trim() !== '', 'История должна показывать пройденные действия.')
@@ -154,6 +208,11 @@ export async function verifyDebug({ url, browser, phases, withPage, requireThat 
     await phaseIs('court')
     requireThat(await digest() !== challenged, 'Молчание и выбранное возражение дали одинаковый View.')
     await requireSaves(seeds)
+    await controls('continue').click()
+    await phaseIs('end')
+    const baseline = JSON.parse(await controls('after').textContent()).yearsWithoutDispute
+    requireThat(Number.isInteger(baseline) && (await controls('verdict').textContent()).includes('Без возражения при тех же письмах и решениях — ' + baseline + ' г.'),
+      'Разбор в панели должен показывать срок при молчании.')
 
     await controls('reset').click()
     await phaseIs('prologue')

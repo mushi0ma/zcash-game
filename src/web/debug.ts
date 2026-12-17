@@ -1,6 +1,6 @@
 import { CHARGES, complete, DECISIONS, DISPUTE, PHASES, PROVEN, Sandbox, SUSPECTED,
   type Action, type Choices, type GameEvent, type Phase, type View } from '../game/sandbox.ts'
-import { addresses } from '../game/session.ts'
+import { nodeOf, projectScene, type SceneView } from '../game/engine.ts'
 import { loadData } from './data.ts'
 import { drawDiagram } from './debug-graph.ts'
 
@@ -79,7 +79,7 @@ const labels: Record<keyof Choices, string> = {
 }
 const missing = { account: 'Нужны скрытие и полный ключ', cash: 'При открытом переводе вывод уже выполнен' }
 let sandbox: Sandbox
-let path: string[] = []
+let path: [string, string][] = []
 let currentScene: Choices & { dispute?: string } = {}
 
 function configure(phase: Phase, wanted: Choices & { dispute?: string } = {}) {
@@ -158,7 +158,7 @@ function act(action: Action, revision: number) {
   }
 }
 
-function actions(v: View, revision: number) {
+function actions(v: SceneView, revision: number, disputeId: (index: number) => string, selected = 0) {
   const panel = byId('actions')
   panel.replaceChildren()
   const send = (a: Action) => act(a, revision)
@@ -173,13 +173,15 @@ function actions(v: View, revision: number) {
   if (decision) panel.append(el('h3', decision.question), line(...decision.options.map(o =>
     button('choose-' + o.id, o.text, () => send({ type: 'choose', option: o.id })))))
   if (hunt) {
-    const seen = addresses(hunt)
+    const { addresses, transactions } = hunt.labels
+    const seen = Object.keys(addresses)
+    const name = (id: string) => addresses[id] + ' · ' + short(id)
     const closed = seen.filter(a => !hunt.opened.includes(a))
-    const open = select('address', closed.map(short))
-    const a = select('left', seen.map(short))
-    const b = select('right', seen.map(short))
+    const open = select('address', closed.map(name))
+    const a = select('left', seen.map(name))
+    const b = select('right', seen.map(name))
     b.selectedIndex = 1
-    const who = select('payee', hunt.payees.map(p => short(p.address) + ' · ' + p.count + ' пл.'))
+    const who = select('payee', hunt.payees.map(p => name(p.address) + ' · ' + p.count + ' пл.'))
     const sum = select('amount', hunt.amounts.map(amount))
     const day = select('day', hunt.days)
     if (closed.length) panel.append(line(el('label', 'Видимый адрес', open),
@@ -190,27 +192,32 @@ function actions(v: View, revision: number) {
       button('attack', 'Отправить письмо · осталось ' + hunt.triesLeft, () => send({
         type: 'attack', as: hunt.payees[who.selectedIndex].address, amount: hunt.amounts[sum.selectedIndex], day: hunt.days[day.selectedIndex],
       })))
-    for (const miss of hunt.tried) panel.append(el('small', 'Уже отправлено · ' + [short(miss.as), amount(miss.amount), miss.day].join(' · ')))
+    for (const miss of hunt.tried) panel.append(el('small', 'Уже отправлено · ' + [name(miss.as), amount(miss.amount), miss.day].join(' · ')))
     panel.append(el('details', el('summary', 'Открытые операции · ' + hunt.txs.length), ...hunt.txs.map(t =>
-      el('p', new Date(t.at * 1000).toISOString().slice(0, 10) + ' · ' + t.from.map(short).join(' + ') + ' → ' +
-        t.to.map(o => short(o.address) + ' ' + amount(o.value)).join(', ')))))
+      el('p', transactions[t.txid] + ' · ' + new Date(t.at * 1000).toISOString().slice(0, 10) + ' · ' + t.from.map(name).join(' + ') + ' → ' +
+        t.to.map(o => name(o.address) + ' ' + amount(o.value)).join(', ')))))
   }
   if (v.phase === 'defense') {
-    const dispute = select('dispute', v.disputes.map((d, i) => (i + 1) + '. ' + d.text + ' · ' + short(d.a) + ' ↔ ' + short(d.b)))
+    const dispute = select('dispute', v.disputes.map(d =>
+      (d.index + 1) + '. ' + d.text + (d.pair ? ' · ' + d.pair.map(short).join(' ↔ ') : '')))
     const pick = () => v.disputes[dispute.selectedIndex]
     const details = el('small')
     const preview = () => {
-      details.textContent = pick().text
-      details.title = pick().id
+      const { text, pair } = pick()
+      details.textContent = text
+      details.title = pair?.join(' ↔ ') ?? ''
+      path = pair ? [pair] : []
+    }
+    dispute.onchange = () => {
       byId('comparison').replaceChildren()
-      path = [pick().a, pick().b]
+      preview()
       drawGraph(v)
     }
-    dispute.onchange = preview
     if (v.disputes.length) {
+      dispute.selectedIndex = selected
       panel.append(el('label', 'Улика', dispute), details, line(
-        button('compare', 'Сравнить защиты', () => compare(pick().id)),
-        button('challenge', 'Возразить', () => send({ type: 'dispute', id: pick().id }))))
+        button('compare', 'Сравнить защиты', () => compare(disputeId(pick().index))),
+        button('challenge', 'Возразить', () => send({ type: 'dispute', id: disputeId(pick().index) }))))
       preview()
     }
     const silence = button('silent', 'Промолчать', () => send({ type: 'dispute', id: null }))
@@ -241,7 +248,7 @@ function describe(e: GameEvent): string {
     case 'open': return 'Открыт адрес на доске'
     case 'phase': return 'Фаза → ' + e.phase
     case 'attack': return 'Письмо · ' + e.target + ' · ' + e.result
-    case 'link': return e.proven ? 'Общий вход подтверждён' : 'Общий вход не найден'
+    case 'link': return e.proven ? 'Общий вход подтверждён' : 'В открытых операциях общего входа пока нет'
     case 'out-of-tries': return 'Попытки исчерпаны · ' + e.target
     case 'chose': return e.decision + ' → ' + e.option
     case 'dispute': return 'Возражение · ' + e.result
@@ -252,7 +259,7 @@ function describe(e: GameEvent): string {
   }
 }
 
-function drawVerdict(v: View) {
+function drawVerdict(v: SceneView) {
   const out = byId('verdict')
   const verdict = v.verdict
   if (!verdict) {
@@ -263,12 +270,10 @@ function drawVerdict(v: View) {
   out.replaceChildren(el('strong', (v.phase === 'defense' ? 'Обвинение просит ' : 'Срок ') + years + ' г. · ' + ending),
     table(['Эпизод', 'Оценка', 'Статус', 'Вклад', 'Путь'], charges.map(c => [
       c.name, pct(c.confidence), c.status, (c.status === 'proven' ? CHARGES[c.id].years : 0) + ' г.',
-      c.path.length ? button('', 'Показать', () => {
-        path = c.path
-        if (v.revealed) reveal.checked = true
+      c.edges.length ? button('', 'Показать', () => {
+        path = c.edges
         filter.value = ''
         drawGraph(v)
-        drawViews()
         inspect('facts')
         byId('path').scrollIntoView({ block: 'center' })
       }) : '—',
@@ -276,46 +281,65 @@ function drawVerdict(v: View) {
     el('p', 'За ложь против ключа +' + (caught ? DISPUTE.caughtYears : 0) + ' г.'),
     el('p', 'Похищено ' + amount(money.stolen) + ' · Выведено ' + amount(money.out) +
       ' · Остаток ' + amount(money.kept) + (money.found ? ' · Средства обнаружены' : '')))
+  const baseline = v.yearsWithoutDispute
+  if (baseline === null) return
+  out.append(el('p', 'Без возражения при тех же письмах и решениях — ' + baseline + ' г.'))
+  if (!v.lessons.length) out.append(el('p', 'С этими письмами другие решения не сократили бы этот срок.'))
   for (const lesson of v.lessons) out.append(el('p', lesson.decisions.map(d => d.id + '=' + d.chosen).join(' + ') +
-    ' · альтернативный путь короче на ' + lesson.yearsSaved + ' г.'))
+    ' · при другом выборе без возражения срок мог сократиться до ' + (baseline - lesson.yearsSaved) + ' г.'))
 }
 
-function drawGraph(v: View) {
-  const g = reveal.checked && v.revealed ? v.revealed : v.graph
+function drawGraph(v: SceneView) {
+  const g = v.graph
   byId('board-title').textContent = v.preview ? 'Операции пролога' : 'Граф операций'
   byId('legend').hidden = !!v.preview
   byId('node-count').textContent = String(g.nodes.length)
   byId('link-count').textContent = String(g.links.length)
   byId('counts').textContent = g.nodes.length + ' узл. · ' + g.payments.length + ' пер. · ' + g.links.length + ' связ.'
-  drawDiagram(byId('diagram'), v, g, path, id => {
+  drawDiagram(byId('diagram'), v, path, id => {
     inspect('facts')
     filter.value = id
-    drawRecords(g)
+    drawRecords(v)
     filter.focus()
   })
-  drawRecords(g)
+  drawRecords(v)
 }
 
-function drawRecords(g: View['graph']) {
-  const onPath = new Set(path)
+function drawRecords(v: SceneView) {
+  const g = v.graph
+  const labels = new Map(Object.entries(v.hunt?.labels.transactions ?? {}))
+  if (v.hunt) for (const node of g.nodes) {
+    if (node.kind === 'address') labels.set(node.id, v.hunt.labels.addresses[node.address])
+  }
+  const onPath = new Set(path.flat())
   const search = filter.value.trim().toLowerCase()
-  const visible = (...values: string[]) => values.join(' ').toLowerCase().includes(search)
+  const byLabel = v.hunt && /^[at]\d+$/.test(search)
+  const visible = (...values: string[]) => values.some(value =>
+    byLabel ? labels.get(value)?.toLowerCase() === search : value.toLowerCase().includes(search))
   const node = (id: string) => {
-    const tag = el('code', short(id))
+    const label = labels.get(id)
+    const tag = el('code', label ? label + ' · ' + short(id) : short(id))
     tag.title = id
     if (onPath.has(id)) tag.className = 'active'
     return tag
   }
-  byId('path').textContent = path.length ? 'Путь · ' + path.map(short).join(' → ') : ''
+  byId('path').textContent = path.length ? 'Путь · ' + path.map(pair => pair.map(short).join(' → ')).join(' · ') : ''
   const nodes = g.nodes.filter(n => visible(n.id, n.kind))
-  const payments = g.payments.filter(p => visible(p.from, p.to, p.txid, p.source))
+  const inputs = new Map(v.hunt?.txs.map(tx => [tx.txid, tx.from.map(nodeOf)]))
+  const payments = g.payments.filter(p => visible(p.from, p.to, p.txid, p.source, ...(inputs.get(p.txid) ?? [])))
+  function source(txid: string, kind: string) {
+    const ids = inputs.get(txid)
+    const row = line(kind, node(txid))
+    if (ids && ids.length > 1) row.append(el('small', 'Входы ' + ids.map(id => labels.get(id)).join(' + ')))
+    return row
+  }
   const links = g.links.filter(l => visible(l.a, l.b, ...l.reasons.map(r => r.text + ' ' + r.rule)))
   const blocks = [
-    el('details', el('summary', 'Узлы · ' + nodes.length), ...nodes.map(n => line(el('code', String(g.nodes.indexOf(n) + 1).padStart(2, '0')), node(n.id), el('small',
+    el('details', el('summary', 'Узлы · ' + nodes.length), ...nodes.map(n => line(labels.has(n.id) ? '' : el('code', String(g.nodes.indexOf(n) + 1).padStart(2, '0')), node(n.id), el('small',
       n.kind === 'sealed' ? (n.opened ? 'Раскрыто' : 'Закрыто') : n.kind)))),
     el('details', el('summary', 'Переводы · ' + payments.length),
       table(['Направление', 'Сумма', 'Источник'], payments.map(p => [line(node(p.from), '→', node(p.to)),
-        amount(p.value), line(p.source, node(p.txid))]))),
+        amount(p.value), source(p.txid, p.source)]))),
     el('details', el('summary', 'Связи · ' + links.length), table(['Узлы', 'Оценка', 'Источник и вес'], links.map(l => [
       line(node(l.a), '↔', node(l.b)), pct(l.confidence),
       el('div', ...l.reasons.map(r => el('p', r.text + ' · ' + r.rule + ' · ' + pct(r.weight) + (r.disputed ? ' · оспорено' : '')))),
@@ -326,26 +350,23 @@ function drawRecords(g: View['graph']) {
   byId('graph').replaceChildren(...blocks)
 }
 
-function drawViews() {
-  const entries = sandbox.entries
-  const previous = entries[sandbox.index - 1]?.view
-  const current = entries[sandbox.index].view
-  const format = (v?: View) => v ? JSON.stringify(v, (key, value) =>
-    key === 'memo' ? undefined : key === 'revealed' && !reveal.checked && value ? 'Скрыто в панели' : value, 2) : 'Начало партии'
+function drawViews(current: SceneView, previous?: SceneView) {
+  const format = (v?: SceneView) => v ? JSON.stringify(v, (key, value) =>
+    key === 'memo' ? undefined : value, 2) : 'Начало партии'
   byId('before').textContent = format(previous)
   byId('after').textContent = format(current)
   const changes = byId('diff')
   changes.replaceChildren()
   if (!previous) return
-  const keys = (Object.keys(current) as (keyof View)[]).filter(key => JSON.stringify(previous[key]) !== JSON.stringify(current[key]))
+  const keys = (Object.keys(current) as (keyof SceneView)[]).filter(key => JSON.stringify(previous[key]) !== JSON.stringify(current[key]))
   changes.append(el('div', keys.length ? 'Изменились поля · ' + keys.join(', ') : 'View не изменился'))
-  function facts(v: View) {
-    const graph = reveal.checked && v.revealed ? v.revealed : v.graph
+  function facts(v: SceneView) {
+    const graph = v.graph
     return new Map([
       ...graph.nodes.map(n => [n.id, n] as const),
       ...graph.links.map(l => [l.a + ' ↔ ' + l.b, l] as const),
       ...graph.payments.map(p => [p.txid + ' · ' + p.from + ' → ' + p.to, p] as const),
-      ...v.disputes.map(d => [d.id, d] as const),
+      ...v.disputes.map(d => ['Улика №' + (d.index + 1), d] as const),
       ...(v.verdict?.charges ?? []).map(c => [c.id, c] as const),
     ].map(([id, value]) => [id, JSON.stringify(value)]))
   }
@@ -371,10 +392,8 @@ function render() {
   const { index } = sandbox
   const { events } = steps[index]
   note('')
-  path = []
   reveal.disabled = !v.revealed
   reveal.checked = false
-  filter.value = ''
   byId('comparison').replaceChildren()
   byId('digest').textContent = ''
   void checksum(v, revision)
@@ -428,17 +447,19 @@ function render() {
     v.verdict ? 'Ключ не передан. Показаны только открытые сведения и показания.' : 'Раскрытие недоступно до защиты.'
   byId('events').replaceChildren(...(events.length ? events.map(e => line(el('code', e.type), describe(e))) :
     [line(el('code', 'start'), 'Начало истории')]))
-  actions(v, revision)
-  drawViews()
-  drawVerdict(v)
-  drawGraph(v)
-  reveal.onchange = () => {
+  const project = (selected?: number) => {
+    const frame = projectScene(v, reveal.checked)
+    const previous = steps[index - 1]?.view
     path = []
     filter.value = ''
-    drawGraph(v)
-    drawViews()
+    actions(frame, revision, i => v.disputes[i].id, selected)
+    drawViews(frame, previous && projectScene(previous, reveal.checked))
+    drawVerdict(frame)
+    drawGraph(frame)
+    filter.oninput = () => drawRecords(frame)
   }
-  filter.oninput = () => drawRecords(reveal.checked && v.revealed ? v.revealed : v.graph)
+  project()
+  reveal.onchange = () => project(document.querySelector<HTMLSelectElement>('#dispute')?.selectedIndex)
 }
 
 function seek(index: number) {

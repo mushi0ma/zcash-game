@@ -81,14 +81,17 @@ for (;;) {
     if (v.phase === 'defense') console.log(`   Обвинение просит: ${v.verdict.years}`)
     else console.log(`   Приговор: ${v.verdict.years}. ${ENDINGS[v.verdict.ending]}`)
   }
-  if (v.phase === 'end') {
+  const baseline = v.yearsWithoutDispute
+  if (baseline !== null) {
     console.log('Что тебя выдало:')
+    console.log(`   Без возражения при тех же письмах и решениях — ${baseline} г.`)
+    if (!v.lessons.length) console.log('   С этими письмами другие решения не сократили бы этот срок.')
     for (const l of v.lessons) {
       const decisions = l.decisions.map(({ id, chosen }) => {
         const label = Object.entries(DECISIONS[id].options).find(([option]) => option === chosen)?.[1] ?? chosen
         return `«${label}»`
       })
-      console.log(`   ${decisions.join(' и ')}: лишних лет до ${l.yearsSaved}`)
+      console.log(`   Другой выбор вместо ${decisions.join(' и ')} мог сократить срок без возражения до ${baseline - l.yearsSaved} г.`)
     }
     break
   }

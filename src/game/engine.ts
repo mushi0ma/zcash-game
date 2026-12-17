@@ -10,7 +10,7 @@ import { addrId, buildGraph, payees, type TimedTx } from '../core/graph.ts'
 import { visibleSteps, withTxs, type ShownStep } from '../core/story.ts'
 import type { CaseFile, Disclosure, Graph, PublicTx, Step } from '../core/types.ts'
 import { DECISIONS, HUNT_DAYS, MAX_TRIES, TIME, TRUST, type Choices, type DecisionId, type TargetId } from './content.ts'
-import { courtFile, disputable, judge, lessons, policeFile, progress, type Dispute, type DisputeResult, type Lesson, type Progress, type Verdict } from './court.ts'
+import { courtFile, disputable, judge, lessonSummary, policeFile, progress, type Dispute, type DisputeResult, type Lesson, type Progress, type Verdict } from './court.ts'
 
 export { projectScene, type SceneView } from './projection.ts'
 
@@ -309,7 +309,9 @@ export interface View {
   disputes: Dispute[]
   /** В фазе defense это позиция обвинения, в court и end приговор. */
   verdict: Verdict | null
-  /** В конце: какие решения игрока его подвели. */
+  /** Срок для сравнения в финале при тех же письмах и решениях без возражения. */
+  yearsWithoutDispute: number | null
+  /** Каждое изменение сравнивается с yearsWithoutDispute отдельно. */
   lessons: Lesson[]
 }
 
@@ -321,6 +323,7 @@ export function view(s: GameState, d: GameData): View {
   const board = victim && boardOf(victim, s, d)
   const steps = stepsOf(s, d)
   const key = s.choices.key
+  const summary = s.phase === 'end' ? lessonSummary(s, d) : null
 
   return {
     phase: s.phase,
@@ -356,7 +359,8 @@ export function view(s: GameState, d: GameData): View {
     progress: hunting ? null : progress(s, d),
     disputes: s.phase === 'defense' ? disputable(s, d).map(({ id, text, a, b }) => ({ id, text, a, b })) : [],
     verdict: over ? judge(s, d) : null,
-    lessons: s.phase === 'end' ? structuredClone(lessons(s, d)) : [],
+    yearsWithoutDispute: summary?.yearsWithoutDispute ?? null,
+    lessons: summary ? structuredClone(summary.lessons) : [],
   }
 }
 

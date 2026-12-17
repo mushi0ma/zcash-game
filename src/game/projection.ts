@@ -56,6 +56,6 @@ export function projectScene(view: View, reveal = false) {
     target: view.target, decision: view.decision, account: view.account,
     hunt: view.hunt && { ...view.hunt, labels: huntLabels(view.hunt) },
     canContinue: view.canContinue, trust: view.trust, time: view.time, progress: view.progress,
-    disputes, verdict, lessons: view.lessons,
+    disputes, verdict, yearsWithoutDispute: view.yearsWithoutDispute, lessons: view.lessons,
   })
 }
