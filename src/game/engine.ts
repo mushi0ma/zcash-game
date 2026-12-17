@@ -66,7 +66,7 @@ export type Action =
 
 export type GameEvent =
   | { type: 'open' }
-  /** false: эти адреса ни разу не тратили монеты вместе, вывод не засчитан. */
+  /** false: в открытых операциях общего входа пока нет. */
   | { type: 'link'; proven: boolean }
   | { type: 'attack'; target: Victim; result: AttackResult }
   /** Попытки кончились, игра идёт дальше. Как это объяснить игроку, решает сценарист. */

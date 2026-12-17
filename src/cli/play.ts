@@ -52,10 +52,20 @@ for (;;) {
   const { view: v, revision } = session.current()
   console.log(`\n── ${v.phase} · глазами: ${v.observer} · доверие сообщника ${v.trust}`)
   if (v.preview) console.log('   Зал суда · закрытые операции без установленной связи', v.preview.operations.map(() => '[????]').join('  '))
-  if (v.target) console.log(`${TARGETS[v.target.id].name}. ${TARGETS[v.target.id].intel} Адрес ${v.target.address.slice(0, 14)}…`)
-  if (v.hunt) {
-    for (const t of v.hunt.txs) console.log(`   ${new Date(t.at * 1000).toISOString().slice(0, 10)}  ${t.from.map(short).join(' + ')} → ${t.to.map((o) => `${short(o.address)}  ${taz(o.value)}`).join(', ')}`)
-    for (const l of v.hunt.linked) console.log(`   один владелец: ${l.map(short).join(' и ')}`)
+  const hunt = v.hunt && projectScene(v).hunt
+  if (v.target) {
+    const label = hunt ? hunt.labels.addresses[v.target.address] + ' · ' : ''
+    console.log(`${TARGETS[v.target.id].name}. ${TARGETS[v.target.id].intel} Адрес ${label}${v.target.address.slice(0, 14)}…`)
+  }
+  if (hunt) {
+    const { addresses, transactions } = hunt.labels
+    for (const t of hunt.txs) {
+      const date = new Date(t.at * 1000).toISOString().slice(0, 10)
+      const from = t.from.map(a => addresses[a]).join(' + ')
+      const to = t.to.map(o => `${addresses[o.address]}  ${taz(o.value)}`).join(', ')
+      console.log(`   ${transactions[t.txid]} · ${date}  ${from} → ${to}`)
+    }
+    for (const pair of hunt.linked) console.log(`   один владелец: ${pair.map(a => addresses[a]).join(' и ')}`)
   } else if (v.phase !== 'end') show(v.graph)
   if (v.revealed && v.phase !== 'end') {
     console.log('  ── у следствия viewing key ──')
@@ -87,18 +97,19 @@ for (;;) {
   if (v.decision) {
     console.log(v.decision.question)
     a = { type: 'choose', option: v.decision.options[await ask(v.decision.options.map((o) => o.text))].id }
-  } else if (v.hunt) {
-    const h = v.hunt
-    const seen = [...new Set([v.target!.address, ...h.txs.flatMap((t) => [...t.from, ...t.to.map((o) => o.address)])])]
+  } else if (hunt) {
+    const h = hunt
+    const seen = Object.keys(h.labels.addresses)
+    const name = (a: string) => h.labels.addresses[a] + ' · ' + short(a)
     const closed = seen.filter((x) => !h.opened.includes(x))
     const pick = async (title: string, list: string[]) => (console.log(title), ask(list))
-    const todo = await pick(`Осталось попыток: ${h.triesLeft}`, ['Написать жертве от чужого имени', 'Отметить: у двух адресов один владелец', ...closed.map((x) => `Открыть ${short(x)}`)])
+    const todo = await pick(`Осталось попыток: ${h.triesLeft}`, ['Написать жертве от чужого имени', 'Отметить: у двух адресов один владелец', ...closed.map((x) => `Открыть ${name(x)}`)])
     if (todo > 1) a = { type: 'open', address: closed[todo - 2] }
-    else if (todo === 1) a = { type: 'link', a: seen[await pick('Первый адрес', seen.map(short))], b: seen[await pick('Второй адрес', seen.map(short))] }
+    else if (todo === 1) a = { type: 'link', a: seen[await pick('Первый адрес', seen.map(name))], b: seen[await pick('Второй адрес', seen.map(name))] }
     else
       a = {
         type: 'attack',
-        as: h.payees[await pick('От чьего имени?', h.payees.map((x) => `${short(x.address)}  платежей ${x.count}, всего ${taz(x.total)}`))].address,
+        as: h.payees[await pick('От чьего имени?', h.payees.map((x) => `${name(x.address)}  платежей ${x.count}, всего ${taz(x.total)}`))].address,
         amount: h.amounts[await pick('На какую сумму?', h.amounts.map(taz))],
         day: h.days[await pick('Когда?', h.days)],
       }
@@ -120,7 +131,7 @@ for (;;) {
   }
   for (const e of r.events) {
     if (e.type === 'dispute') console.log({ ok: 'Улика ослабла.', weak: 'Почти не подействовало.', caught: 'Ключ показал, что это ложь.' }[e.result])
-    if (e.type === 'link') console.log(e.proven ? 'Засчитано: они тратили монеты вместе.' : 'Не доказано: вместе они монеты не тратили.')
+    if (e.type === 'link') console.log(e.proven ? 'Засчитано: они тратили монеты вместе.' : 'Не доказано: в открытых операциях общего входа пока нет.')
     if (e.type === 'attack') console.log(ANSWERS[e.result])
     if (e.type === 'out-of-tries') console.log('Попытки кончились.')
   }

@@ -86,6 +86,8 @@ def summary(report):
         details.append(f"FV {fv['states']}/{fv['edges']}")
         if all(number(fv.get(key)) for key in ("sessionStates", "sessionEdges")):
             details.append(f"сессия {fv['sessionStates']}/{fv['sessionEdges']}")
+        if all(number(fv.get(key)) for key in ("boardStates", "boardEdges")):
+            details.append(f"доски {fv['boardStates']}/{fv['boardEdges']}")
     if isinstance(tests, dict) and number(tests.get("passed")) and number(tests.get("skipped")):
         details.append(f"тесты {tests['passed']} ✓, пропущено {tests['skipped']}")
     pending = report.get("calendar")

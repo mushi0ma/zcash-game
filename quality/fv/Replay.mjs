@@ -7,11 +7,14 @@ const gameFields = ['phase', 'misses', 'hide', 'key', 'account', 'cash', 'access
 const encode = (fields, record) => fields.map((field) => record[field] ?? '-').join('|')
 export const edge = (from, to, label) => label ? from + ' → ' + label + ' → ' + to : from + ' → ' + to
 
+const numericSet = values => '{' + values.toSorted((a, b) => a - b).join(',') + '}'
+
 export function readGraph(dot, { fields = gameFields, labels = false } = {}) {
   const nodes = new Map()
   for (const [, id, label] of dot.matchAll(/^(-?\d+) \[label="(\/.+)"/gm)) {
-    const pairs = [...label.replaceAll('\\"', '"').matchAll(/(\w+) = (?:"([^"]+)"|(\d+))/g)]
-    const record = Object.fromEntries(pairs.map(([, name, str, num]) => [name, str ?? num]))
+    const pairs = [...label.replaceAll('\\"', '"').matchAll(/(\w+) = (?:"([^"]+)"|(\d+)|\{([\d, ]*)\})/g)]
+    const record = Object.fromEntries(pairs.map(([, name, str, num, set]) =>
+      [name, str ?? num ?? numericSet(set ? set.split(',').map(Number) : [])]))
     assert.deepEqual(Object.keys(record).sort(), [...fields].sort())
     nodes.set(id, encode(fields, record))
   }
@@ -52,7 +55,7 @@ export function gameSnapshot(state, current) {
 }
 
 export async function replay({ root, edges, firstMisses, disclosureOnly = false }) {
-  const { act, view, newGame, stepsOf } = await import(pathToFileURL(join(root, 'src/game/engine.ts')))
+  const { act, view, newGame, stepsOf, projectScene } = await import(pathToFileURL(join(root, 'src/game/engine.ts')))
   const data = await loadRecordedData(root)
   const seen = new Set()
   const actual = new Set()
@@ -173,6 +176,28 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
     return current
   }
 
+  const boardGraph = { states: new Set(), edges: new Set() }
+
+  function boardFrame(state) {
+    const { graph, hunt, target } = projectScene(view(state, data))
+    const { addresses, transactions } = hunt.labels
+    const visible = new Set(hunt.txs.flatMap(tx => [...tx.from, ...tx.to.map(o => o.address)]))
+    assert.equal(Object.keys(addresses).length, visible.size)
+    assert.equal(Object.keys(transactions).length, hunt.txs.length)
+    assert.equal(graph.nodes.length, visible.size)
+    assert(graph.nodes.every(n => n.kind === 'address' && visible.has(n.address)))
+    const number = address => Number(addresses[address].slice(1))
+    assert.equal(number(target.address), 1)
+    assert.deepEqual([...visible].map(number).sort((a, b) => a - b), [...visible].map((_, i) => i + 1))
+    assert.deepEqual(hunt.txs.map(tx => transactions[tx.txid]).sort(), hunt.txs.map((_, i) => 'T' + (i + 1)).sort())
+    // В Board.tla адреса 1..5, пара 14 обозначает A1 и A4.
+    const pair = (a, b) => Number([number(a), number(b)].sort().join(''))
+    const linked = numericSet(hunt.linked.map(([a, b]) => pair(a, b)))
+    assert.equal(numericSet(graph.links.map(l => pair(l.a.slice(5), l.b.slice(5)))), linked)
+    const id = [target.id === 'target1' ? 1 : 2, numericSet(hunt.opened.map(number)), linked].join('|')
+    return { id, hunt, visible: [...visible] }
+  }
+
   function auditBoards(begin) {
     const pending = [begin]
     const keys = new Set()
@@ -180,19 +205,37 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
     let fewestMisses = Infinity
     while (pending.length) {
       const state = pending.pop()
-      const board = view(state, data).hunt
-      const id = JSON.stringify([board.opened.toSorted(), board.linked.map((pair) => pair.toSorted()).sort()])
+      const { id, hunt: board, visible } = boardFrame(state)
       if (keys.has(id)) continue
       keys.add(id)
 
-      const addresses = [...new Set(board.txs.flatMap((tx) => [...tx.from, ...tx.to.map((out) => out.address)]))]
-      for (const [i, a] of addresses.entries()) {
-        if (!board.opened.includes(a)) pending.push(tryStep(state, { type: 'open', address: a }).state)
-        for (const b of addresses.slice(i + 1)) {
-          if (board.linked.some((pair) => pair.includes(a) && pair.includes(b))) continue
-          const result = tryStep(state, { type: 'link', a, b })
-          if (result.events.some((event) => event.type === 'link' && event.proven)) pending.push(result.state)
-          else assert.deepEqual(state, result.state)
+      boardGraph.states.add(id)
+      function follow(result, action) {
+        const next = boardFrame(result.state)
+        for (const kind of ['addresses', 'transactions']) {
+          for (const [key, label] of Object.entries(board.labels[kind])) {
+            assert.equal(next.hunt.labels[kind][key], label, 'Перенумерация доски ' + id)
+          }
+        }
+        assert.equal(next.hunt.triesLeft, board.triesLeft)
+        boardGraph.edges.add(edge(id, next.id, action))
+        if (!keys.has(next.id)) pending.push(result.state)
+      }
+      for (const a of visible) {
+        const open = { type: 'open', address: a }
+        if (board.opened.includes(a)) assert.throws(() => tryStep(state, open), /уже открыт/)
+        else follow(tryStep(state, open), 'Open')
+        for (const b of visible) {
+          const link = { type: 'link', a, b }
+          if (a === b || board.linked.some(pair => pair.includes(a) && pair.includes(b))) {
+            assert.throws(() => tryStep(state, link), /два разных|уже связаны/)
+            continue
+          }
+          const result = tryStep(state, link)
+          const proven = board.txs.some(tx => tx.from.includes(a) && tx.from.includes(b))
+          assert.deepEqual(result.events, [{ type: 'link', proven }], 'BoardEvidence: ' + id)
+          if (!proven) assert.deepEqual(result.state, state)
+          follow(result, proven ? 'Link' : 'Unproven')
         }
       }
 
@@ -290,7 +333,7 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
     walk(hunt(second, secondMisses), routes, endings)
     rows.push(routes)
   }
-  return { seen, actual, boards, rows, endings, representatives }
+  return { seen, actual, boards, boardGraph, rows, endings, representatives }
 }
 
 if (!isMainThread) parentPort.postMessage(await replay(workerData))
