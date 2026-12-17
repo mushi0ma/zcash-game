@@ -19,6 +19,8 @@ const getters = new Set(['require', 'fetch'])
 
 // Служебная проверка вызывает суд напрямую. Существующий CLI читает справочники движка.
 const existingClientImports = new Map([
+  ['src/web/debug.ts', new Set(['src/game/sandbox'])],
+  ['src/web/game-save.ts', new Set(['src/game/legacy'])],
   ['src/web/check.ts', new Set(['src/game/court', 'src/game/scenes'])],
   ['src/cli/play.ts', new Set(['src/game/content'])],
 ])
@@ -32,6 +34,7 @@ function forbiddenImport(file, specifier) {
   if (!file.startsWith('src/')) return false
 
   const module = target.replace(/\.[cm]?[jt]sx?$/u, '')
+  if (loaders.has(file) && module === 'src/game/dataset') return false
   if (existingClientImports.get(file)?.has(module)) return false
   if (/^src\/(?:core|game)\//u.test(module)) {
     return !['src/core/types', 'src/game/engine', 'src/game/session'].includes(module)

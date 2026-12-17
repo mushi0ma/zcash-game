@@ -3,24 +3,24 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isMainThread, parentPort, workerData } from 'node:worker_threads'
 
-const fields = ['phase', 'misses', 'hide', 'key', 'account', 'cash', 'access', 'replies']
-const encode = (record) => fields.map((field) => record[field] ?? '-').join('|')
-const edge = (from, to) => from + ' → ' + to
+const gameFields = ['phase', 'misses', 'hide', 'key', 'account', 'cash', 'access', 'replies', 'preview']
+const encode = (fields, record) => fields.map((field) => record[field] ?? '-').join('|')
+export const edge = (from, to, label) => label ? from + ' → ' + label + ' → ' + to : from + ' → ' + to
 
-export function readGraph(dot) {
+export function readGraph(dot, { fields = gameFields, labels = false } = {}) {
   const nodes = new Map()
   for (const [, id, label] of dot.matchAll(/^(-?\d+) \[label="(\/.+)"/gm)) {
     const pairs = [...label.replaceAll('\\"', '"').matchAll(/(\w+) = (?:"([^"]+)"|(\d+))/g)]
     const record = Object.fromEntries(pairs.map(([, name, str, num]) => [name, str ?? num]))
     assert.deepEqual(Object.keys(record).sort(), [...fields].sort())
-    nodes.set(id, encode(record))
+    nodes.set(id, encode(fields, record))
   }
 
   const edges = new Set()
   // Дуги ожидания из TLC без метки действия не входят в Next.
-  for (const [, from, to] of dot.matchAll(/^(-?\d+) -> (-?\d+) \[label=/gm)) {
+  for (const [, from, to, label] of dot.matchAll(/^(-?\d+) -> (-?\d+) \[label="([^"]+)"/gm)) {
     assert(nodes.has(from) && nodes.has(to), 'TLC DOT: неизвестное состояние')
-    edges.add(edge(nodes.get(from), nodes.get(to)))
+    edges.add(edge(nodes.get(from), nodes.get(to), labels ? label : undefined))
   }
   return { states: new Set(nodes.values()), edges }
 }
@@ -30,32 +30,51 @@ const openNotes = (graph) => graph.nodes
   .map((node) => node.txid)
   .sort()
 
-export async function replay({ root, edges, firstMisses, disclosureOnly = false }) {
+export async function loadRecordedData(root) {
   // Под обычным файлом загрузчик не найдёт файлы с ключами.
   process.env.WALLETS_DIR = join(root, 'data', 'scenario.json')
   const { loadData, source } = await import(pathToFileURL(join(root, 'src/cli/data.ts')))
   assert.equal(source, 'recorded')
-  const { act, view, newGame, stepsOf, restore } = await import(pathToFileURL(join(root, 'src/game/engine.ts')))
-  const data = loadData()
+  return loadData()
+}
+
+export function gameSnapshot(state, current) {
+  return encode(gameFields, {
+    ...state.choices,
+    phase: state.phase,
+    misses: current.hunt?.tried.length ?? 0,
+    access: current.revealed ? state.choices.key : '-',
+    replies: ['court', 'end'].includes(state.phase) ? 1 : 0,
+    preview: current.preview?.operations.length ?? 0,
+  })
+}
+
+export async function replay({ root, edges, firstMisses, disclosureOnly = false }) {
+  const { act, view, newGame, stepsOf } = await import(pathToFileURL(join(root, 'src/game/engine.ts')))
+  const data = await loadRecordedData(root)
   const seen = new Set()
   const actual = new Set()
+  const representatives = new Map()
   const tryStep = (state, action) => act(state, action, data)
 
-  function observe(state) {
+  function observe(state, actions) {
     const current = view(state, data)
     const { key, account } = state.choices
     const trial = ['defense', 'court', 'end'].includes(state.phase)
     const hasKey = key === 'full' || key === 'incoming'
-    const model = encode({
-      ...state.choices,
-      phase: state.phase,
-      misses: current.hunt?.tried.length ?? 0,
-      access: current.revealed ? key : '-',
-      replies: ['court', 'end'].includes(state.phase) ? 1 : 0,
-    })
+    const model = gameSnapshot(state, current)
     seen.add(model)
+    if (!representatives.has(model)) representatives.set(model, actions)
 
-    assert.deepEqual(restore(JSON.stringify(state)), state)
+    if (state.phase === 'prologue') {
+      assert.deepEqual(current.preview, {
+        location: 'court',
+        operations: [{ id: 'sealed-1', opened: false }, { id: 'sealed-2', opened: false }],
+      }, 'PreviewGate: prologue')
+      assert.equal(current.observer, 'player')
+      assert.equal(current.verdict, null)
+      assert.deepEqual(current.graph, { nodes: [], payments: [], links: [] })
+    } else assert.equal(current.preview, null, 'PreviewGate: ' + state.phase)
     assert(current.trust >= 0 && current.trust <= 100)
     assert(current.time === null || [1, 2, 3].includes(current.time))
     if (current.progress) assert(Object.values(current.progress).every((value) => value >= 0 && value <= 1))
@@ -63,6 +82,12 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
     assert(!current.graph.payments.some((payment) => payment.source === 'key' || payment.memo))
     assert.equal(Boolean(current.revealed), trial && hasKey, 'DisclosureGate: ' + model)
 
+    if (trial) {
+      for (const id of ['accomplice_share', 'accomplice_asks']) {
+        assert(current.graph.nodes.some(n => n.kind === 'sealed' && !n.opened && n.txid === data.txids[id]),
+          'PreviewGate: отсутствует публичное основание пролога в ' + model)
+      }
+    }
     if (current.revealed) {
       const visible = stepsOf(state, data)
       const txids = new Set(visible.map((item) => data.txids[item.id]))
@@ -82,14 +107,14 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
         assert(payments.every((payment) => payment.to === 'wallet:player' && payment.from === 'tx:' + payment.txid))
       }
     }
-    return { state, view: current, model }
+    return { state, view: current, model, actions }
   }
 
   function step(from, action) {
     const before = JSON.stringify(from.state)
     const result = tryStep(from.state, action)
     assert.equal(JSON.stringify(from.state), before)
-    const to = observe(result.state)
+    const to = observe(result.state, [...from.actions, action])
     const transition = edge(from.model, to.model)
     assert(edges.has(transition), 'TLC: ' + transition)
     actual.add(transition)
@@ -213,7 +238,7 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
     routes.set(route, replies)
   }
 
-  const first = step(observe(newGame()), { type: 'continue' })
+  const first = step(observe(newGame(), []), { type: 'continue' })
   if (disclosureOnly) {
     let current = hunt(hunt(first, 0), 0)
     for (const action of [
@@ -238,7 +263,7 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
     walk(hunt(second, secondMisses), routes, endings)
     rows.push(routes)
   }
-  return { seen, actual, boards, rows, endings }
+  return { seen, actual, boards, rows, endings, representatives }
 }
 
 if (!isMainThread) parentPort.postMessage(await replay(workerData))

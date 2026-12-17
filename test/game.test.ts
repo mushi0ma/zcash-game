@@ -5,12 +5,14 @@ import { test } from 'node:test'
 import { loadData, reveal, source } from '../src/cli/data.ts'
 import { checkMemo } from '../src/core/memo.ts'
 import type { Graph, PublicTx } from '../src/core/types.ts'
-import { act, isDecision, newGame, PHASES, restore, stepsOf, trustOf, view, type GameState } from '../src/game/engine.ts'
+import { act, isDecision, newGame, PHASES, stepsOf, trustOf, view, type GameState } from '../src/game/engine.ts'
+import { legacyActions } from '../src/game/legacy.ts'
 import { PROVEN } from '../src/game/content.ts'
 import { sceneAt, sceneFrom } from '../src/game/scenes.ts'
 import { complete, courtFile, disputable, judge } from '../src/game/court.ts'
 
 const data = loadData()
+const restore = (text: string) => legacyActions(text, data)?.reduce((state, action) => act(state, action, data).state, newGame()) ?? null
 const t = (name: string, i = 0) => data.cast[name].taddrs[i]
 const sealed = (g: Graph) => g.nodes.flatMap((n) => (n.kind === 'sealed' ? [n] : []))
 
@@ -67,7 +69,7 @@ test('следствие продвигается от решений игрок
   const open = see({ receive: 'same', dest: 'drop', hide: 'public' })
   assert.deepEqual([open.linked, open.traced, open.named], [1, 1, 0])
   assert.ok(see({ receive: 'same', dest: 'exchange', hide: 'public' }).named > 0.9)
-  const hidden = { receive: 'fresh', dest: 'drop', hide: 'separate', key: 'refuse' }
+  const hidden = { receive: 'fresh', dest: 'drop', hide: 'separate', key: 'refuse' } as const
   assert.deepEqual(see(hidden), { linked: 0, traced: 0, named: 0 })
   assert.ok(see({ ...hidden, hide: 'together' }).linked > 0.9)
 })
@@ -203,7 +205,7 @@ test('слабое возражение не меняет приговор', () 
 })
 
 test('время: общий адрес, осторожность и отказ сообщнику оставляют меньше выводов', () => {
-  const base = { receive: 'fresh', dest: 'exchange', cash: 'later' }
+  const base = { receive: 'fresh', dest: 'exchange', cash: 'later' } as const
   const run = (c: GameState['choices']) => {
     const s = play({ ...base, ...c })
     return [view(s, data).time, stepsOf(s, data).filter((x) => x.id.startsWith('later_')).length]
@@ -219,7 +221,7 @@ test('время: общий адрес, осторожность и отказ 
 })
 
 test('деньги: дроп берёт долю, найденное забирают', () => {
-  const cash = { receive: 'fresh', hide: 'separate', key: 'refuse', cash: 'now' }
+  const cash = { receive: 'fresh', hide: 'separate', key: 'refuse', cash: 'now' } as const
   const drop = judge(play({ ...cash, dest: 'drop' }), data).money
   assert.equal(drop.kept, Math.round(drop.out * 0.7))
   for (const c of complete({})) {
@@ -241,7 +243,7 @@ test('одного лучшего прохождения нет: меньше с
 })
 
 test('защита: верное возражение снимает обвинение', () => {
-  const choices = { receive: 'fresh', dest: 'drop', hide: 'separate', key: 'refuse', cash: 'later' }
+  const choices = { receive: 'fresh', dest: 'drop', hide: 'separate', key: 'refuse', cash: 'later' } as const
   const list = view(at('defense', choices), data).disputes
   assert.ok(!('result' in list[0]) && !('strength' in list[0]), 'исход не должен утечь в интерфейс')
   const accomplice = list.find((x) => x.text === 'Показания сообщника')!
@@ -251,9 +253,11 @@ test('защита: верное возражение снимает обвин�
   assert.throws(() => act(at('defense', choices), { type: 'dispute', id: 'нет такой' }, data))
 })
 
-test('сохранение читается в любой фазе, испорченное отбрасывается', () => {
-  for (const choices of complete({}))
-    play(choices, (s) => assert.deepEqual(restore(JSON.stringify(s)), s))
+test('старый снимок принимается только после проверки достижимости', () => {
+  for (const choices of complete({})) {
+    const end = play(choices)
+    assert.deepEqual(restore(JSON.stringify(end)), end)
+  }
   const s = at('hide')
   for (const bad of ['', 'null', '{}', '[]', JSON.stringify({ ...s, phase: 'нет' }), JSON.stringify({ ...s, choices: {} }),
     JSON.stringify({ ...s, choices: { ...s.choices, dest: 'toString' } }), JSON.stringify({ ...s, choices: { ...s.choices, key: 'full' } }),

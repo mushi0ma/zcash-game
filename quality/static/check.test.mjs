@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { compareDebt } from './check.mjs'
+import { compareDebt, shrinksCalendar } from './check.mjs'
 import { debtRules, inspectSecretContents, inspectSecretPath, inspectSource } from './rules.mjs'
 
 const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')
@@ -25,7 +25,7 @@ test('два ложных срабатывания и обработанные �
   for (const file of ['src/sound/sounds.ts', 'src/sound/player.ts']) {
     assert.ok(inspectSource(file, read(file)).every(({ rule }) => rule !== 'workaround-comment'))
   }
-  for (const file of ['src/game/engine.ts', 'src/web/sound-page.ts', 'src/cli/play.ts']) {
+  for (const file of ['src/game/engine.ts', 'src/sound/player.ts', 'src/web/sound-page.ts', 'src/cli/play.ts']) {
     assert.ok(inspectSource(file, read(file)).every(({ rule }) => rule !== 'silent-catch'))
   }
 })
@@ -77,4 +77,12 @@ test('проверка обнаруживает секреты в копии д�
   assert.ok(!findings[0].includes(example))
   assert.match(inspectSecretPath('data/player_main.uivk'), /\[секрет\]/u)
   assert.ok(!inspectSecretPath(`data/${example}.uivk`).includes(example))
+})
+
+test('известные расхождения календаря можно только убирать', () => {
+  const issue = { rule: 'vin-order', spend: { id: 'a', day: 1 } }
+  assert.ok(shrinksCalendar([issue], []))
+  assert.ok(shrinksCalendar([issue], [structuredClone(issue)]))
+  assert.ok(!shrinksCalendar([issue], [issue, issue]))
+  assert.ok(!shrinksCalendar([issue], [{ ...issue, spend: { id: 'a', day: 2 } }]))
 })

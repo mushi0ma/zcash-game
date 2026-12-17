@@ -1,9 +1,9 @@
 // Страница для подбора звуков. Игре не нужна.
 //   /sound.html          послушать, подвинуть числа, подставить свой файл, скопировать результат
 //   /sound.html?check    проверить все звуки без колонок: не молчат, не хрипят, не щёлкают в конце
-import { AMBIENCE, EFFECTS, type Ambience, type AmbienceId, type Effect, type EffectId, type HumLayer, type Layer } from '../sound/sounds.ts'
+import { AMBIENCE, EFFECTS, type Ambience, type AmbienceId, type Effect, type EffectId, type Hum, type HumLayer, type Layer, type Recipe } from '../sound/sounds.ts'
 import { createSound, DEFAULT_VOLUMES, type Bank, type Channel } from '../sound/player.ts'
-import { render } from '../sound/synth.ts'
+import { lengthOf, render } from '../sound/synth.ts'
 
 const GROUPS: [string, Partial<Record<EffectId, string>>][] = [
   ['Интерфейс', { click: 'Нажатие кнопки', open: 'Открыть адрес', reveal: 'Ключ открыл операцию' }],
@@ -38,9 +38,79 @@ const all: Pick[] = [
 ]
 const title = (p: Pick) => (p.kind === 'ambience' ? HUMS[p.id] : (GROUPS.map(([, g]) => g[p.id]).find(Boolean) ?? p.id))
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+const numberIn = (value: unknown, min: number, max: number) => typeof value === 'number' && value >= min && value <= max
+const optionalIn = (value: unknown, min: number, max: number) => value === undefined || numberIn(value, min, max)
+const sources: ReadonlySet<unknown> = new Set(['sine', 'triangle', 'square', 'sawtooth', 'noise'])
+const filters: ReadonlySet<unknown> = new Set(['lowpass', 'highpass', 'bandpass'])
+
+function validFilter(value: unknown) {
+  return value === undefined || isRecord(value) && filters.has(value.type)
+    && numberIn(value.freq, 30, 8000) && optionalIn(value.to, 30, 8000) && optionalIn(value.q, 0, 1000)
+}
+
+function validSource(value: Record<string, unknown>, maxGain: number) {
+  return sources.has(value.source) && optionalIn(value.freq, 30, 8000) && numberIn(value.gain, 0, maxGain) && validFilter(value.filter)
+}
+
+function isLayer(value: unknown): value is Layer {
+  return isRecord(value) && validSource(value, 1) && optionalIn(value.to, 30, 8000) && optionalIn(value.at, 0, 2)
+    && numberIn(value.attack, 0.001, 1) && numberIn(value.decay, 0.01, 3)
+}
+
+function isHumLayer(value: unknown): value is HumLayer {
+  if (!isRecord(value) || !validSource(value, 0.4) || 'attack' in value) return false
+  const sway = value.sway
+  return sway === undefined || isRecord(sway) && numberIn(sway.rate, 0.02, 5) && numberIn(sway.depth, 0, 1)
+}
+
+function isRecipe(value: unknown): value is Recipe {
+  return isRecord(value) && !('file' in value) && !('hum' in value) && optionalIn(value.echo, 0, 1) && optionalIn(value.vary, 0, 0.3)
+    && Array.isArray(value.layers) && value.layers.length > 0 && value.layers.every(isLayer)
+}
+
+function isHum(value: unknown): value is Hum {
+  return isRecord(value) && !('file' in value) && !('layers' in value) && optionalIn(value.echo, 0, 1)
+    && Array.isArray(value.hum) && value.hum.length > 0 && value.hum.every(isHumLayer)
+}
+
+function restoreEdits(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  const edits: [Pick, Recipe | Hum][] = []
+  for (const pick of all) {
+    const key = `${pick.kind}.${pick.id}`
+    if (!Object.hasOwn(value, key)) continue
+    const edit = value[key]
+    if (pick.kind === 'effects' && isRecipe(edit)) edits.push([pick, edit])
+    else if (pick.kind === 'ambience' && isHum(edit)) edits.push([pick, edit])
+    else return false
+  }
+  if (edits.length !== Object.keys(value).length) return false
+  for (const [pick, edit] of edits) set(pick, edit)
+  return true
+}
+
+function loadEdits(status: HTMLElement) {
+  let text: string | null
+  try {
+    text = localStorage.getItem(STORE)
+  } catch {
+    status.textContent = 'Не удалось прочитать настройки звука. Используются исходные звуки.'
+    return
+  }
+  if (text === null) return
+  try {
+    if (restoreEdits(JSON.parse(text))) return
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+  }
+  status.textContent = 'Настройки звука повреждены. Используются исходные звуки.'
+}
+
 function page() {
-  const saved = JSON.parse(localStorage.getItem(STORE) ?? '{}') as Record<string, Effect | Ambience>
-  for (const p of all) if (saved[`${p.kind}.${p.id}`]) set(p, saved[`${p.kind}.${p.id}`])
+  const storageStatus = $<HTMLElement>('#storage-status')
+  loadEdits(storageStatus)
 
   const sound = createSound(DEFAULT_VOLUMES, bank)
   let now: Pick = all[0]
@@ -68,7 +138,13 @@ function page() {
   }
 
   function edited() {
-    localStorage.setItem(STORE, JSON.stringify(Object.fromEntries(all.filter((p) => changed(p) && !('file' in get(p))).map((p) => [`${p.kind}.${p.id}`, get(p)]))))
+    const changes = Object.fromEntries(all.filter((p) => changed(p) && !('file' in get(p))).map((p) => [`${p.kind}.${p.id}`, get(p)]))
+    try {
+      localStorage.setItem(STORE, JSON.stringify(changes))
+      storageStatus.textContent = ''
+    } catch {
+      storageStatus.textContent = 'Не удалось сохранить настройки звука. Изменения действуют до закрытия страницы.'
+    }
     if (now.kind === 'ambience' && humOn === now.id) {
       sound.ambience(null)
       sound.ambience(humOn)
@@ -168,16 +244,22 @@ function page() {
     return el('fieldset', {}, el('legend', {}, `Слой ${i + 1}`), box, ...(list.length > 1 ? [remove] : []))
   }
 
-  function copy(b: HTMLButtonElement) {
+  async function copy(status: HTMLOutputElement) {
     const out = (kind: Pick['kind']) => Object.fromEntries(all.filter((p) => p.kind === kind && changed(p)).map((p) => {
       const s = get(p)
       return [p.id, 'file' in s ? { ...s, file: `sounds/${names.get(s.file) ?? s.file}` } : s]
     }))
     const text = all.some(changed) ? JSON.stringify({ EFFECTS: out('effects'), AMBIENCE: out('ambience') }, null, 2) : ''
-    const label = b.textContent
-    const say = (t: string) => { b.textContent = t; setTimeout(() => (b.textContent = label), 1500) }
-    if (!text) return say('Изменений нет')
-    navigator.clipboard.writeText(text).then(() => say('Скопировано'), () => say('Браузер не дал скопировать'))
+    if (!text) {
+      status.textContent = 'Изменений нет'
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(text)
+      status.textContent = 'Скопировано'
+    } catch {
+      status.textContent = 'Браузер не дал скопировать'
+    }
   }
 
   const bar = el('div', { className: 'bar' })
@@ -194,13 +276,13 @@ function page() {
       controls()
       if (now.kind === 'effects') listen(now)
     }
-    const copyButton = el('button', {}, 'Скопировать все изменения')
-    copyButton.onclick = () => copy(copyButton)
+    const copyStatus = el('output')
+    const copyButton = el('button', { onclick: () => void copy(copyStatus) }, 'Скопировать все изменения')
     bar.replaceChildren(
       el('button', { className: 'main', onclick: () => listen(now) }, now.kind === 'ambience' && humOn === now.id ? 'Остановить' : 'Послушать'),
       el('label', { className: 'file' }, 'Подставить файл', fileInput),
       ...(changed(now) ? [el('button', { onclick: () => { set(now, structuredClone(first(now))); edited(); controls() } }, 'Вернуть как было')] : []),
-      copyButton,
+      copyButton, copyStatus,
     )
   }
 
@@ -267,9 +349,14 @@ async function check() {
     if (peak < 0.03) bad.push(`${p.id}: почти не слышно`)
     if (peak > 1) bad.push(`${p.id}: перегруз`)
     if (p.kind === 'effects' && tail > 0.002) bad.push(`${p.id}: обрывается щелчком`)
-    const again = b.getChannelData(0)
-    const differ = a.getChannelData(0).reduce((m, x, i) => Math.max(m, Math.abs(x - again[i])), 0)
-    if (differ > 1e-4) bad.push(`${p.id}: каждый раз разный, расхождение ${differ}`)
+    const midEcho = 'layers' in s && s.echo ? Math.floor((lengthOf(s) * a.sampleRate + a.length) / 2) : null
+    for (let ch = 0; ch < a.numberOfChannels; ch++) {
+      const samples = a.getChannelData(ch)
+      const again = b.getChannelData(ch)
+      const differ = samples.reduce((m, x, i) => Math.max(m, Math.abs(x - again[i])), 0)
+      if (!Number.isFinite(differ) || differ > 1e-4) bad.push(`${p.id}, канал ${ch + 1} — расхождение ${differ}`)
+      if (midEcho !== null && !samples.subarray(midEcho).some(x => x !== 0)) bad.push(`${p.id}, канал ${ch + 1} — эхо обрывается`)
+    }
   }
   // Плеер целиком: до unlock() молчит и не падает, после играет, меняет фон и закрывается.
   const sound = createSound()

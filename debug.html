@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Отладка движка · Zcash Game</title>
+  <link rel="stylesheet" href="./src/web/debug.css">
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="cube" viewBox="0 0 24 24"><path d="m12 1 10 5.5v11L12 23 2 17.5v-11zM2 6.5 12 12l10-5.5M12 12v11M7 4l10 5.5v5"/></symbol>
+    <symbol id="boxes" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="braces" viewBox="0 0 24 24"><path d="M9 3H7a2 2 0 0 0-2 2v4q0 3-3 3 3 0 3 3v4q0 2 2 2h2M15 3h2q2 0 2 2v4q0 3 3 3-3 0-3 3v4q0 2-2 2h-2"/></symbol>
+    <symbol id="tune" viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></symbol>
+    <symbol id="chain" viewBox="0 0 24 24"><path d="m9 15 6-6M10 7l3-3a5 5 0 1 1 7 7l-3 3m-3 3-3 3a5 5 0 1 1-7-7l3-3"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 1 1 10 0v3M12 15v2"/></symbol>
+    <symbol id="pulse" viewBox="0 0 24 24"><path d="M1 12h5l4-9 4 18 4-9h5"/></symbol>
+    <symbol id="time" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h6m3-4v5l3 2"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="refresh" viewBox="0 0 24 24"><path d="M3 4v7h7M3 11A9 9 0 1 1 5 18"/></symbol>
+    <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9 0h7"/></symbol>
+    <symbol id="network" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="18" r="3"/><circle cx="19" cy="18" r="3"/><path d="m10.5 8-4 7m7-7 4 7M8 18h8"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  </svg>
+  <header>
+    <div class="brand"><svg aria-hidden="true"><use href="#cube"/></svg>Zcash Game</div>
+    <h1>Отладка движка</h1>
+    <span class="mode" title="Сохранённая расшифровка">recorded</span>
+    <code id="build"></code>
+    <button id="exchange" disabled><svg aria-hidden="true"><use href="#braces"/></svg>История JSON</button>
+  </header>
+  <div id="messages" class="notice"><span id="notice" role="alert"></span><button id="retry" hidden>Повторить загрузку</button></div>
+  <main id="app" hidden>
+    <nav aria-label="Переход к сцене">
+      <h2><svg aria-hidden="true"><use href="#boxes"/></svg>Сцены <small id="total"></small></h2>
+      <div id="routes"></div>
+      <label class="compact">Перейти к сцене<select id="jump"></select></label>
+      <p class="isolation"><svg aria-hidden="true"><use href="#lock"/></svg>Изолированная партия<br>Без записи и звука</p>
+    </nav>
+    <div class="titlebar">
+      <div>
+        <div class="line"><h2 id="scene-name"></h2><code id="phase" tabindex="-1"></code></div>
+        <div id="status" role="status">Загрузка данных…</div>
+      </div>
+      <div class="line">
+        <button id="settings"><svg aria-hidden="true"><use href="#tune"/></svg>Параметры</button>
+        <button id="share" class="icon" title="Копировать ссылку на стартовый сценарий" aria-label="Копировать ссылку на стартовый сценарий"><svg aria-hidden="true"><use href="#chain"/></svg></button>
+      </div>
+    </div>
+    <article>
+      <section class="stage">
+        <div class="board-head">
+          <h2><svg aria-hidden="true"><use href="#network"/></svg><span id="board-title"></span></h2>
+          <label class="toggle"><input type="checkbox" id="reveal" aria-describedby="access">Раскрытие</label>
+        </div>
+        <div id="diagram"></div>
+        <div id="legend" hidden><span>Платёж</span><span>Связь</span><small id="counts"></small></div>
+        <div id="actions"></div>
+        <div id="comparison"></div>
+      </section>
+      <section class="inspector">
+        <div class="tabs" aria-label="Разделы инспектора">
+          <button aria-controls="log" aria-pressed="true"><svg aria-hidden="true"><use href="#terminal"/></svg>События</button>
+          <button aria-controls="facts" aria-pressed="false">Граф</button>
+          <button aria-controls="frames" aria-pressed="false">View</button>
+          <button aria-controls="charges" aria-pressed="false" hidden>Обвинения</button>
+        </div>
+        <div id="log"><div id="events"></div><div id="diff"></div></div>
+        <div id="facts" hidden>
+          <p id="access"></p>
+          <div id="path"></div>
+          <label>Поиск по узлу или источнику<input type="search" id="filter" autocomplete="off" placeholder="Адрес, ID, правило или источник"></label>
+          <div id="graph"></div>
+        </div>
+        <div id="frames" hidden>
+          <div class="pair"><div><h3>До хода</h3><pre id="before"></pre></div><div><h3>После хода</h3><pre id="after"></pre></div></div>
+        </div>
+        <div id="charges" hidden><small id="thresholds"></small><div id="verdict"></div></div>
+        <footer><code id="digest"></code><span id="revision"></span></footer>
+      </section>
+    </article>
+    <aside>
+      <section class="state">
+        <h2><svg aria-hidden="true"><use href="#pulse"/></svg>Состояние</h2>
+        <div id="metrics"></div>
+      </section>
+      <section class="timeline">
+        <h2><svg aria-hidden="true"><use href="#time"/></svg>История <small id="position"></small></h2>
+        <div class="transport">
+          <button id="back" title="Назад" aria-label="Назад"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+          <button id="forward" title="Вперёд" aria-label="Вперёд"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+          <button id="reset"><svg aria-hidden="true"><use href="#refresh"/></svg>С начала</button>
+        </div>
+        <ol id="history"></ol>
+      </section>
+    </aside>
+  </main>
+  <dialog id="scenario" aria-labelledby="scenario-title">
+    <h2 id="scenario-title">Параметры сцены<button class="icon" aria-label="Закрыть"><svg aria-hidden="true"><use href="#cross"/></svg></button></h2>
+    <p>Выберите стартовую точку и предыдущие решения. Открытие сцены заменит историю песочницы.</p>
+    <label>Фаза<select id="scene"></select></label>
+    <div id="choices"></div>
+    <div class="line"><button id="go" class="primary">Открыть сцену</button><button id="scenario-link"><svg aria-hidden="true"><use href="#chain"/></svg>Ссылка</button></div>
+  </dialog>
+  <dialog id="transfer" aria-labelledby="transfer-title">
+    <h2 id="transfer-title">История ходов<button class="icon" aria-label="Закрыть"><svg aria-hidden="true"><use href="#cross"/></svg></button></h2>
+    <p>Экспорт содержит точный маршрут до текущего хода. Вставьте JSON для восстановления партии.</p>
+    <label>История ходов, JSON<textarea id="example" spellcheck="false" maxlength="65536" rows="7"></textarea></label>
+    <div class="line"><button id="export">Экспорт</button><button id="copy">Копировать</button><button id="import" class="primary">Импорт</button></div>
+  </dialog>
+  <script type="module" src="./src/web/debug.ts"></script>
+</body>
+</html>

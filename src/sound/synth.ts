@@ -174,6 +174,12 @@ export async function render(sound: Recipe | Hum, humSeconds = 4): Promise<Audio
   const ctx = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate)
   const echo = echoOf(ctx)
   echo.connect(ctx.destination)
+  if ('layers' in sound && sound.echo) {
+    // После остановки последней ноты Chromium может обрезать хвост эха. Держим вход до конца буфера.
+    const silence = new ConstantSourceNode(ctx, { offset: 0 })
+    silence.connect(echo)
+    silence.start()
+  }
   if ('hum' in sound) playHum(ctx, sound, ctx.destination, echo, 0.5)
   else playRecipe(ctx, sound, ctx.destination, echo, 0)
   return ctx.startRendering()

@@ -1,22 +1,27 @@
 // Загрузка данных в браузере. Пути через import.meta.url: сборщик сам положит файлы в dist.
-import type { Disclosure, RevealModule } from '../core/types.ts'
+import type { RevealModule } from '../core/types.ts'
+import { DATASET_FILES, datasetPayload, parseDataJson, parseDataset, validateDisclosure } from '../game/dataset.ts'
 import type { GameData, KeyKind } from '../game/engine.ts'
 
 const FILES = {
-  steps: new URL('../../data/scenario.json', import.meta.url),
+  scenario: new URL('../../data/scenario.json', import.meta.url),
   txids: new URL('../../data/txids.json', import.meta.url),
   ledger: new URL('../../data/ledger.json', import.meta.url),
   cast: new URL('../../data/cast.json', import.meta.url),
-  saved: new URL('../../data/disclosures.json', import.meta.url),
+  disclosures: new URL('../../data/disclosures.json', import.meta.url),
 }
 const RAW = new URL('../../data/raw.json', import.meta.url)
 // Модуль собирается отдельно (pnpm wasm). Если его нет, список пуст и сборка не падает.
 const REVEAL = Object.values(import.meta.glob<RevealModule>('../reveal/reveal.js'))[0]
 
-async function get(url: URL): Promise<string> {
-  const r = await fetch(url)
-  if (!r.ok) throw new Error(`${url.pathname}: ${r.status}`)
-  return r.text()
+async function get(url: URL, file: (typeof DATASET_FILES)[number] | 'raw'): Promise<string> {
+  try {
+    const r = await fetch(url)
+    if (!r.ok) throw new Error()
+    return await r.text()
+  } catch {
+    throw new Error(`${file}.json: не удалось загрузить данные`)
+  }
 }
 
 const PREFIX: Record<KeyKind, string> = { full: 'uviewtest1', incoming: 'uivktest1' }
@@ -28,24 +33,37 @@ const PREFIX: Record<KeyKind, string> = { full: 'uviewtest1', incoming: 'uivktes
  * Без ключей берётся сохранённая расшифровка: интерфейс обязан это написать, поле live для этого.
  */
 export async function loadData(keys?: Record<KeyKind, string>): Promise<GameData & { live: boolean }> {
-  const [steps, txids, ledger, cast, saved] = (
-    await Promise.all([FILES.steps, FILES.txids, FILES.ledger, FILES.cast, FILES.saved].map(get))
-  ).map((x) => JSON.parse(x))
-  const open: Record<KeyKind, Disclosure> = saved
+  const checked = parseDataset(await Promise.all(DATASET_FILES.map(async name => parseDataJson(await get(FILES[name], name), name))))
+  const { saved, ...data } = checked
+  const bytes = new TextEncoder().encode(datasetPayload(keys ? 'live' : 'recorded', checked))
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  const dataset = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
+  const open = { ...saved }
   if (keys) {
     if (!REVEAL) throw new Error('модуль расшифровки не собран: pnpm wasm')
-    const [reveal, raw] = await Promise.all([REVEAL(), get(RAW)])
-    await reveal.default()
+    const raw = await get(RAW, 'raw')
+    let reveal: RevealModule
+    try {
+      reveal = await REVEAL()
+      await reveal.default()
+    } catch {
+      throw new Error('Не удалось загрузить модуль расшифровки')
+    }
     for (const kind of ['full', 'incoming'] as const) {
-      const key = keys[kind].trim()
-      if (!key.startsWith(PREFIX[kind])) throw new Error(`ключ ${kind}: нужен ${PREFIX[kind]}…`)
-      open[kind] = JSON.parse(reveal.disclose(key, raw))
-      if (!open[kind].transparentAddresses.includes(cast.player_main.taddrs[0])) throw new Error(`ключ ${kind}: он не от кошелька игрока`)
+      const value = keys[kind]
+      if (typeof value !== 'string' || !value.trim().startsWith(PREFIX[kind])) throw new Error(`ключ ${kind}: неверный формат`)
+      let result: string
+      try {
+        result = reveal.disclose(value.trim(), raw)
+      } catch {
+        throw new Error(`Не удалось прочитать расшифровку ${kind}`)
+      }
+      open[kind] = validateDisclosure(parseDataJson(result, 'disclosures'), kind, data.ledger, data.cast)
     }
   }
 
   return {
-    steps, txids, ledger, cast,
+    dataset, ...data,
     live: !!keys,
     disclose: (kind) => open[kind],
   }

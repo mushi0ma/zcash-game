@@ -120,8 +120,14 @@ export function createSound(volumes: Volumes = DEFAULT_VOLUMES, bank: Bank = { e
     hum = { id, voice: 'file' in s ? playFile(ctx, s, a.bus, true, 1.5) : Promise.resolve(playHum(ctx, s, a.bus, a.echo)) }
   }
 
+  const setPaused = (ctx: AudioContext, paused: boolean) => {
+    void (paused ? ctx.suspend() : ctx.resume()).catch((error: unknown) => {
+      if (on?.ctx === ctx) console.warn(paused ? 'Не удалось приостановить звук' : 'Не удалось возобновить звук', error)
+    })
+  }
+
   const visible = () => {
-    if (on) (document.hidden ? on.ctx.suspend() : on.ctx.resume()).catch(() => {})
+    if (on) setPaused(on.ctx, document.hidden)
   }
 
   return {
@@ -133,7 +139,7 @@ export function createSound(volumes: Volumes = DEFAULT_VOLUMES, bank: Bank = { e
         for (const s of [...Object.values(bank.effects), ...Object.values(bank.ambience)]) if ('file' in s) void load(on.ctx, s.file)
       }
       // Не ждём: без клика браузер не ответит никогда.
-      if (on.ctx.state !== 'running') on.ctx.resume().catch(() => {})
+      if (on.ctx.state !== 'running') setPaused(on.ctx, false)
       ambience(wanted)
     },
     play,

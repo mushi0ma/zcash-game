@@ -3,14 +3,15 @@
 import { createInterface } from 'node:readline/promises'
 import type { Graph } from '../core/types.ts'
 import { ENDINGS, DECISIONS, TARGETS } from '../game/content.ts'
-import { act, newGame, view, type Action, type AttackResult } from '../game/engine.ts'
+import type { Action, AttackResult } from '../game/engine.ts'
+import { Session } from '../game/session.ts'
 import { loadData, source } from './data.ts'
 
 const data = loadData()
 const rl = process.argv.length > 2 ? null : createInterface({ input: process.stdin, output: process.stdout })
 const queue = process.argv.slice(2)
 const pct = (x: number) => `${Math.round(x * 100)}%`
-const taz = (z: number) => (z / 1e8).toFixed(4)
+const taz = (z: number) => `${(z / 1e8).toFixed(8).replace(/\.?0+$/, '')} TAZ`
 const short = (id: string) => (id.startsWith('person:') ? id.slice(7).toUpperCase() : id.startsWith('wallet:') ? `кошелёк ${id.slice(7)}` : id.replace(/^(addr|tx):/, '').slice(0, 10) + '…')
 
 function show(g: Graph) {
@@ -27,7 +28,10 @@ async function ask(options: string[]): Promise<number> {
   options.forEach((o, i) => console.log(`  ${i + 1}. ${o}`))
   for (;;) {
     const a = rl ? await rl.question('> ') : queue.shift()
-    if (a === undefined) process.exit(0)
+    if (a === undefined) {
+      console.error('Ответы закончились до конца игры.')
+      process.exit(1)
+    }
     if (!rl) console.log('>', a)
     const n = Number(a)
     if (Number.isInteger(n) && n >= 1 && n <= options.length) return n - 1
@@ -43,10 +47,11 @@ const ANSWERS: Record<AttackResult, string> = {
 }
 
 console.log(`zcash-game, проверка логики. Расшифровка: ${source === 'live' ? 'настоящим ключом' : 'сохранённая'}`)
-let s = newGame()
+const session = new Session(data)
 for (;;) {
-  const v = view(s, data)
+  const { view: v, revision } = session.current()
   console.log(`\n── ${v.phase} · глазами: ${v.observer} · доверие сообщника ${v.trust}`)
+  if (v.preview) console.log('   Зал суда · закрытые операции без установленной связи', v.preview.operations.map(() => '[????]').join('  '))
   if (v.target) console.log(`${TARGETS[v.target.id].name}. ${TARGETS[v.target.id].intel} Адрес ${v.target.address.slice(0, 14)}…`)
   if (v.hunt) {
     for (const t of v.hunt.txs) console.log(`   ${new Date(t.at * 1000).toISOString().slice(0, 10)}  ${t.from.map(short).join(' + ')} → ${t.to.map((o) => `${short(o.address)}  ${taz(o.value)}`).join(', ')}`)
@@ -68,8 +73,13 @@ for (;;) {
   }
   if (v.phase === 'end') {
     console.log('Что тебя выдало:')
-    for (const l of v.lessons)
-      console.log(`   ${l.decisions.map((x) => `«${DECISIONS[x.id].options[x.chosen]}»`).join(' и ')}: лишних лет до ${l.yearsSaved}`)
+    for (const l of v.lessons) {
+      const decisions = l.decisions.map(({ id, chosen }) => {
+        const label = Object.entries(DECISIONS[id].options).find(([option]) => option === chosen)?.[1] ?? chosen
+        return `«${label}»`
+      })
+      console.log(`   ${decisions.join(' и ')}: лишних лет до ${l.yearsSaved}`)
+    }
     break
   }
 
@@ -101,11 +111,9 @@ for (;;) {
     await ask(['Дальше'])
     a = { type: 'continue' }
   }
-  let r
-  try {
-    r = act(s, a, data)
-  } catch (e) {
-    console.log(`Нельзя: ${(e as Error).message}.`)
+  const r = session.dispatch(a, revision)
+  if (!r.accepted) {
+    console.log(`Нельзя: ${r.message ?? r.reason}.`)
     continue
   }
   for (const e of r.events) {
@@ -114,6 +122,5 @@ for (;;) {
     if (e.type === 'attack') console.log(ANSWERS[e.result])
     if (e.type === 'out-of-tries') console.log('Попытки кончились.')
   }
-  s = r.state
 }
 rl?.close()

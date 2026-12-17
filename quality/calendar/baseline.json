@@ -1,0 +1,22 @@
+[
+  {
+    "rule": "hunt-rhythm",
+    "target": "target1",
+    "payments": [
+      { "id": "t1_invoice_1", "storyTime": "2026-01-12T09:10:00Z" },
+      { "id": "t1_invoice_2", "storyTime": "2026-01-26T09:05:00Z" },
+      { "id": "t1_invoice_3", "storyTime": "2026-02-09T09:12:00Z" }
+    ],
+    "loot": [
+      { "id": "t1_loot", "storyTime": "2026-03-03T09:20:00Z" }
+    ],
+    "periodDays": 14,
+    "expectedDay": "2026-02-23"
+  },
+  {
+    "rule": "vin-order",
+    "source": { "id": "t2_own_3", "storyTime": "2026-02-07T19:55:00Z" },
+    "prevIndex": 1,
+    "spend": { "id": "t2_invoice_2", "storyTime": "2026-02-01T11:20:00Z" }
+  }
+]

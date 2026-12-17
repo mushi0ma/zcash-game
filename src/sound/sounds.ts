@@ -176,6 +176,7 @@ export const MAX_AT_ONCE = 2
 /** Звук события или null, если событие беззвучное. Чем раньше звук в списке IMPORTANT, тем он важнее. */
 export function effectOf(e: GameEvent): EffectId | null {
   switch (e.type) {
+    case 'open': return 'open'
     case 'link': return e.proven ? 'linkYes' : 'linkNo'
     case 'attack': return e.result === 'ok' ? 'attackOk' : 'attackFail'
     case 'out-of-tries': return 'outOfTries'
@@ -193,7 +194,7 @@ export function effectOf(e: GameEvent): EffectId | null {
 }
 
 const IMPORTANT: EffectId[] = [
-  'disputeCaught', 'disputeOk', 'disputeWeak', 'outOfTries', 'attackOk', 'attackFail', 'linkYes', 'linkNo',
+  'disputeCaught', 'disputeOk', 'disputeWeak', 'outOfTries', 'attackOk', 'attackFail', 'linkYes', 'linkNo', 'open',
   'progressUp', 'progressDown', 'timeLess', 'timeMore', 'trustDown', 'trustUp', 'phase',
 ]
 

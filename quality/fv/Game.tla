@@ -1,14 +1,14 @@
 ------------------------------ MODULE Game ------------------------------
 EXTENDS Naturals
 
-VARIABLES phase, misses, hide, key, account, cash, access, replies
-vars == <<phase, misses, hide, key, account, cash, access, replies>>
+VARIABLES phase, misses, hide, key, account, cash, access, replies, preview
+vars == <<phase, misses, hide, key, account, cash, access, replies, preview>>
 Hunts == {"hunt:target1", "hunt:target2"}
 Trial == {"defense", "court", "end"}
 Given == {"full", "incoming"}
 Hidden == {"together", "separate"}
 Init ==
-    /\ phase = "prologue" /\ misses = 0 /\ replies = 0
+    /\ phase = "prologue" /\ preview = 2 /\ misses = 0 /\ replies = 0
     /\ hide = "-" /\ key = "-" /\ account = "-" /\ cash = "-" /\ access = "-"
 
 Go(p,q) == /\ phase = p /\ phase' = q
@@ -48,9 +48,10 @@ Reply ==
     /\ UNCHANGED <<misses, hide, key, account, cash, access>>
 Verdict == Go("court", "end")
 Done == /\ phase = "end" /\ UNCHANGED vars
-Next == Start \/ Investigate \/ Correct \/ Wrong \/ Receive \/ Third
-        \/ Destination \/ Route \/ GiveKey \/ ChooseAccount \/ CashOut
-        \/ Reply \/ Verdict \/ Done
+Next == /\ (Start \/ Investigate \/ Correct \/ Wrong \/ Receive \/ Third
+            \/ Destination \/ Route \/ GiveKey \/ ChooseAccount \/ CashOut
+            \/ Reply \/ Verdict \/ Done)
+        /\ preview' = IF phase = "prologue" THEN 0 ELSE preview
 Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
 
 Attempts == /\ misses \in 0..2 /\ (phase \notin Hunts => misses = 0)
@@ -62,6 +63,8 @@ TrialReady == phase \in Trial =>
     /\ (cash # "-") = (hide \in Hidden)
     /\ (account # "-") = (hide \in Hidden /\ key = "full")
 DisclosureGate == access = (IF phase \in Trial /\ key \in Given THEN key ELSE "-")
+PreviewGate == /\ preview = (IF phase = "prologue" THEN 2 ELSE 0)
+               /\ (preview > 0 => (access = "-" /\ key = "-" /\ replies = 0))
 OneReply == replies = (IF phase \in {"court", "end"} THEN 1 ELSE 0)
 EventuallyEnd == <>(phase = "end")
 =============================================================================
