@@ -24,6 +24,9 @@ export interface Charge {
   path: NodeId[]
 }
 
+export const DISPUTE_RESULTS = ['ok', 'weak', 'caught'] as const
+export type DisputeResult = (typeof DISPUTE_RESULTS)[number]
+
 export interface Verdict {
   charges: Charge[]
   years: number
@@ -37,6 +40,8 @@ export interface Verdict {
     /** Осталось у игрока: без доли дропа. Если деньги нашли, их забирают. */
     kept: number
   }
+  /** До выбора защиты и при молчании результата нет. */
+  disputeResult: DisputeResult | null
   /** Защита отрицала то, что ключ уже показал. Срок вырос. */
   caught: boolean
   ending: EndingId
@@ -90,16 +95,20 @@ export function policeFile(d: GameData): CaseFile {
   }
 }
 
+function chosenDispute(s: GameState, d: GameData) {
+  return s.dispute === null ? undefined : disputable(s, d).find(x => x.id === s.dispute)
+}
+
 /** Материалы суда вместе с тем, что оспорила защита. */
 export function courtFile(s: GameState, d: GameData, withKey: boolean): CaseFile {
   const file = evidence(s, d, withKey)
-  const x = s.dispute === null ? undefined : disputable(s, d).find((x) => x.id === s.dispute)
+  const x = chosenDispute(s, d)
   if (x && x.result !== 'caught') file.refutations.push({ a: x.a, b: x.b, against: x.text, weight: x.strength })
   return file
 }
 
 /** Что может оспорить защита и чем это кончится. Исход игроку заранее не показываем. */
-export function disputable(s: GameState, d: GameData): (Dispute & { strength: number; result: 'ok' | 'weak' | 'caught' })[] {
+export function disputable(s: GameState, d: GameData): (Dispute & { strength: number; result: DisputeResult })[] {
   const g = graph(s, d, evidence(s, d, true))
   const mine = new Set(d.cast.player_main.taddrs.map(addrId))
   const used = new Set(g.payments.flatMap((p) => [p.from, p.to]))
@@ -193,7 +202,8 @@ function charges(s: GameState, d: GameData, file: CaseFile): Charge[] {
 
 export function judge(s: GameState, d: GameData): Verdict {
   const list = charges(s, d, courtFile(s, d, true))
-  const caught = s.dispute !== null && disputable(s, d).some((x) => x.id === s.dispute && x.result === 'caught')
+  const disputeResult = chosenDispute(s, d)?.result ?? null
+  const caught = disputeResult === 'caught'
   const years = list.reduce((n, c) => n + (c.status === 'proven' ? CHARGES[c.id].years : 0), 0) + (caught ? DISPUTE.caughtYears : 0)
   const laundering = (l: Charge[]) => l.find((c) => c.id === 'laundering')!.status === 'proven'
   const flow = flows(s, d)
@@ -205,7 +215,7 @@ export function judge(s: GameState, d: GameData): Verdict {
   const ending: EndingId = laundering(charges(s, d, courtFile(s, d, false)))
     ? 'needless'
     : laundering(list) ? 'full' : keyGiven ? 'partial' : 'closed'
-  return { charges: list, years, money, caught, ending }
+  return { charges: list, years, money, disputeResult, caught, ending }
 }
 
 function flows(s: GameState, d: GameData) {

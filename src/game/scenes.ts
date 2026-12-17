@@ -5,11 +5,9 @@
 // Партия проигрывается обычными действиями, поэтому сцена всегда соответствует правилам.
 
 import { DECISIONS, type DecisionId } from './content.ts'
-import { complete, disputable } from './court.ts'
+import { complete, disputable, DISPUTE_RESULTS, type DisputeResult } from './court.ts'
 import { act, isDecision, newGame, PHASES, skipped, view, type Action, type GameData, type GameState, type Phase } from './engine.ts'
 
-const DISPUTES = ['ok', 'weak', 'caught'] as const
-type DisputeResult = (typeof DISPUTES)[number]
 type Scene = { phase: Phase; choices: GameState['choices']; dispute?: DisputeResult }
 
 /** Состояние по параметрам адреса страницы. null для пустого запроса. */
@@ -33,7 +31,7 @@ function readScene(params: URLSearchParams): Scene | null {
   for (const [field, value] of params) {
     if (seen.has(field)) throw new Error(`${field}: параметр повторяется`)
     if (field === 'scene') phase = oneOf(field, value, PHASES)
-    else if (field === 'dispute') dispute = oneOf(field, value, DISPUTES)
+    else if (field === 'dispute') dispute = oneOf(field, value, DISPUTE_RESULTS)
     else if (isChoiceField(field)) {
       const option = oneOf(field, value, Object.keys(DECISIONS[field].options))
       choices = { ...choices, [field]: option }

@@ -343,7 +343,7 @@ try {
     const devChecks = [
       ['V5-debug', debugActions(phases), verifyDebug],
       ['V5-debug-retry', ['debug.html', 'HTTP 503 для data/ledger.json', 'Повторить загрузку'], verifyDebugRetry],
-      ['V6-autosave', ['check.html?scene=prologue', 'Локальный импорт web/game-save.ts', 'Один ход', 'Перезагрузка'], verifyAutosave],
+      ['V6-autosave', ['check.html?scene=prologue', 'Локальный импорт web/game-save.ts', 'Начало охоты', 'Неподтверждённая пара', 'Старый клик', 'Открытие адреса', 'Перезагрузка'], verifyAutosave],
     ]
     if (ready) {
       for (const [id, actions, verify] of webChecks) await record(id, actions, () => withPage(browser, host.url, verify))

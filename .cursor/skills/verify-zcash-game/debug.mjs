@@ -230,10 +230,30 @@ export function verifyDebugRetry({ url, browser, withPage, requireThat }) {
 export function verifyAutosave({ url, browser, withPage, requireThat }) {
   const readGame = (page, advance) => page.evaluate(async ({ advance, saveKeys }) => {
     const [{ loadData }, { openGame }] = await Promise.all([import('/src/web/data.ts'), import('/src/web/game-save.ts')])
-    const game = openGame(await loadData())
+    let writes = 0
+    const game = openGame(await loadData(), () => ({
+      getItem: key => localStorage.getItem(key),
+      setItem(key, value) {
+        writes++
+        localStorage.setItem(key, value)
+      },
+    }))
     const before = game.current()
     const beforeSave = localStorage.getItem(saveKeys[1])
-    const turn = advance ? game.dispatch({ type: 'continue' }, before.revision) : null
+    let feedback = false
+    if (advance) {
+      const turn = game.dispatch({ type: 'continue' }, before.revision)
+      const { opened, payees } = turn.view.hunt
+      const b = payees[0].address
+      const pair = game.dispatch({ type: 'link', a: opened[0], b }, turn.revision)
+      const open = { type: 'open', address: b }
+      const stale = game.dispatch(open, turn.revision)
+      feedback = writes === 1 && pair.accepted && !pair.recorded && pair.status === 'saved'
+        && pair.events.length === 1 && pair.events[0].type === 'link' && pair.events[0].proven === false
+        && !stale.accepted && stale.reason === 'stale'
+      const result = game.dispatch(open, pair.revision)
+      feedback &&= result.accepted && result.recorded && result.view.hunt.opened.includes(b)
+    }
     const current = game.current()
     const saved = localStorage.getItem(saveKeys[1])
     const hash = async (text) => {
@@ -243,7 +263,7 @@ export function verifyAutosave({ url, browser, withPage, requireThat }) {
     }
     return {
       initialPhase: before.view.phase, initialStatus: before.status, initiallySaved: beforeSave !== null,
-      accepted: turn?.accepted ?? null, phase: current.view.phase, status: current.status,
+      writes, feedback, phase: current.view.phase, status: current.status, opened: current.view.hunt?.opened.length,
       legacyMissing: localStorage.getItem(saveKeys[0]) === null,
       actions: saved === null ? null : JSON.parse(saved).actions.length,
       viewDigest: await hash(JSON.stringify(current.view)), saveDigest: await hash(saved),
@@ -253,14 +273,15 @@ export function verifyAutosave({ url, browser, withPage, requireThat }) {
     await open('check.html?scene=prologue')
     const played = await readGame(page, true)
     requireThat(played.initialPhase === 'prologue' && played.initialStatus === 'new' && !played.initiallySaved && played.legacyMissing, 'Игровой адаптер должен начать новую партию в чистом контексте.')
-    requireThat(played.accepted === true && played.phase === 'hunt:target1' && played.status === 'saved'
-      && played.actions === 1 && played.saveDigest, 'Один ход должен записать одно действие в сохранение v2.')
+    requireThat(played.feedback && played.phase === 'hunt:target1' && played.status === 'saved'
+      && played.writes === 2 && played.actions === 2 && played.saveDigest,
+    'В v2 должны попасть только начало охоты и открытие адреса. Проверка пары и старый клик не пишут в хранилище.')
 
     await page.reload()
     const restored = await readGame(page, false)
     requireThat(restored.initiallySaved && restored.status === 'restored' && restored.phase === 'hunt:target1' && restored.legacyMissing
-      && restored.actions === 1 && restored.viewDigest === played.viewDigest && restored.saveDigest === played.saveDigest,
+      && restored.writes === 0 && restored.actions === 2 && restored.opened === 2 && restored.viewDigest === played.viewDigest && restored.saveDigest === played.saveDigest,
     'Перезагрузка должна восстановить тот же View и сохранить прежние байты игровой записи.')
-    return { started: 'prologue', saved: 'hunt:target1', restored: restored.phase, actions: restored.actions, sameView: true, sameSave: true }
+    return { started: 'prologue', saved: 'hunt:target1', restored: restored.phase, actions: restored.actions, writes: played.writes, sameView: true, sameSave: true }
   }, { allowLocalWebSocket: true })
 }

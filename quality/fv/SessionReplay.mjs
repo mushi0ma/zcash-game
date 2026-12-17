@@ -22,7 +22,9 @@ export function checkRoundTrips({ Session, act, newGame, view, data }, represent
       assert.equal(turn.accepted, true, model)
       assert.equal(turn.revision, revision + 1, model)
       assert.deepEqual(turn.events, expected.events, model)
-      if (!expected.events.some(e => e.type === 'link' && !e.proven)) {
+      const recorded = !expected.events.some(e => e.type === 'link' && !e.proven)
+      assert.equal(turn.recorded, recorded, model)
+      if (recorded) {
         history.push({ action: action.type, events: expected.events, view: view(expected.state, data), checkpoint: original.export() })
       }
       state = expected.state
@@ -172,7 +174,9 @@ export function checkSessionGraph(runtime, graph) {
         target = operation.history
         const expected = samples.histories[target]
         const frame = { revision: revision + 1, view: expected.view }
-        assert.deepEqual(result, { ...frame, accepted: true, events: operation.events }, label)
+        const turn = operation.label === 'Play' || operation.label === 'NoChange'
+        const record = turn ? { recorded: target !== history } : {}
+        assert.deepEqual(result, { ...frame, accepted: true, ...record, events: operation.events }, label)
         assert.deepEqual(snapshot(session), { frame, saved: expected.saved }, label)
       }
 
