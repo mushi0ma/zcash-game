@@ -8,11 +8,16 @@
     "preview": "vite preview",
     "wasm": "sh tools/reveal/build.sh",
     "play": "node src/cli/play.ts",
-    "test": "node --test",
-    "typecheck": "tsc"
+    "test": "node --test --experimental-test-isolation=none",
+    "typecheck": "tsc",
+    "lint": "node quality/static/check.mjs",
+    "fv": "node quality/fv/check.mjs",
+    "verify": "node .cursor/skills/verify-zcash-game/verify.mjs",
+    "check": "node quality/check.mjs"
   },
   "devDependencies": {
     "@types/node": "^24",
+    "playwright": "1.62.1",
     "typescript": "^5.9",
     "vite": "^8.4.2"
   },
