@@ -3,7 +3,7 @@
 import { createInterface } from 'node:readline/promises'
 import type { Graph } from '../core/types.ts'
 import { ENDINGS, DECISIONS, TARGETS } from '../game/content.ts'
-import type { Action, AttackResult } from '../game/engine.ts'
+import { projectScene, type Action, type AttackResult } from '../game/engine.ts'
 import { Session } from '../game/session.ts'
 import { loadData, source } from './data.ts'
 
@@ -104,7 +104,9 @@ for (;;) {
       }
   } else if (v.phase === 'defense') {
     console.log('Что оспорить?')
-    const i = await ask(['Ничего', ...v.disputes.map((x) => `${x.text} (${short(x.a)} ~ ${short(x.b)})`)])
+    const { disputes } = projectScene(v, true)
+    const i = await ask(['Ничего', ...disputes.map(({ text, pair }) =>
+      pair ? `${text} (${pair.map(short).join(' ~ ')})` : text)])
     a = { type: 'dispute', id: i ? v.disputes[i - 1].id : null }
   } else {
     if (v.target) console.log('Публичных платежей нет, зацепиться не за что.')

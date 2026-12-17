@@ -23,6 +23,8 @@ const cliEndings = [
   { id: 'needless', options: [1, 1, 1, 1, 1], years: 9, ending: 'Ключ не понадобился: хватило того, что было открыто.' },
   { id: 'partial', options: [1, 3, 2, 2, 1, 1], years: 4, ending: 'Ключ открыл только часть.' },
   { id: 'full', options: [1, 2, 1, 1, 2, 1, 1], years: 9, ending: 'Ключ раскрыл всё.' },
+  { id: 'pair-first', options: [2, 3, 3, 1, 2, 1], years: 9, ending: 'Ключ не понадобился: хватило того, что было открыто.' },
+  { id: 'pair-second', options: [2, 3, 3, 1, 3, 1], years: 7, ending: 'Ключ не понадобился: хватило того, что было открыто.' },
   { id: 'caught', options: [1, 2, 1, 1, 2, 2, 1], years: 10, ending: 'Ключ раскрыл всё.' },
 ]
 const cliHunt = [1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 3, 1, 2, 1, 2, 3, 2, 1, 4, 1, 1, 2, 2, 2, 1, 1, 3, 3, 2, 1, 1]
@@ -288,7 +290,12 @@ async function checkEnding({ id, options, years, ending }) {
   requireThat((stdout.match(/^Ключ показал, что это ложь\.$/gm)?.length ?? 0) === Number(id === 'caught'), 'CLI должен показать ответ на возражение ровно в нужном проходе.')
   requireThat((stdout.match(/^Верно\.$/gm)?.length ?? 0) === 2 && /^   \?\?\?\? без связей: 2$/m.test(stdout), 'Ожидались два верных письма и закрытые узлы.')
   if (id === 'closed') requireThat((stdout.match(/осталось у игрока 0\.00217 TAZ(?:\n|$)/g)?.length ?? 0) === 3, 'CLI должен сохранить точный остаток 0.00217 TAZ.')
-  return { exitCode: 0, phases, years, ending: id === 'caught' ? 'full' : id, caught: id === 'caught' }
+  const pair = id.startsWith('pair-')
+  if (pair) {
+    const labels = [...stdout.matchAll(/^  [23]\. Спрятано и выведено почти одинаково \((.+ ~ .+)\)$/gm)]
+    requireThat(labels.length === 2 && labels[0][1] !== labels[1][1], 'Одинаковые улики должны различаться парой узлов.')
+  }
+  return { exitCode: 0, phases, years, ending: pair ? 'needless' : id === 'caught' ? 'full' : id, caught: id === 'caught' }
 }
 
 const args = process.argv.slice(2)

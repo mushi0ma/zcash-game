@@ -1,14 +1,14 @@
 ------------------------------ MODULE Game ------------------------------
 EXTENDS Naturals
 
-VARIABLES phase, misses, hide, key, account, cash, access, replies, preview
-vars == <<phase, misses, hide, key, account, cash, access, replies, preview>>
+VARIABLES phase, misses, hide, key, account, cash, access, replies, preview, advance
+vars == <<phase, misses, hide, key, account, cash, access, replies, preview, advance>>
 Hunts == {"hunt:target1", "hunt:target2"}
 Trial == {"defense", "court", "end"}
 Given == {"full", "incoming"}
 Hidden == {"together", "separate"}
 Init ==
-    /\ phase = "prologue" /\ preview = 2 /\ misses = 0 /\ replies = 0
+    /\ phase = "prologue" /\ preview = 2 /\ advance = 1 /\ misses = 0 /\ replies = 0
     /\ hide = "-" /\ key = "-" /\ account = "-" /\ cash = "-" /\ access = "-"
 
 Go(p,q) == /\ phase = p /\ phase' = q
@@ -52,6 +52,7 @@ Next == /\ (Start \/ Investigate \/ Correct \/ Wrong \/ Receive \/ Third
             \/ Destination \/ Route \/ GiveKey \/ ChooseAccount \/ CashOut
             \/ Reply \/ Verdict \/ Done)
         /\ preview' = IF phase = "prologue" THEN 0 ELSE preview
+        /\ advance' = IF phase' \in {"prologue", "hunt:target3", "court"} THEN 1 ELSE 0
 Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
 
 Attempts == /\ misses \in 0..2 /\ (phase \notin Hunts => misses = 0)
@@ -65,6 +66,7 @@ TrialReady == phase \in Trial =>
 DisclosureGate == access = (IF phase \in Trial /\ key \in Given THEN key ELSE "-")
 PreviewGate == /\ preview = (IF phase = "prologue" THEN 2 ELSE 0)
                /\ (preview > 0 => (access = "-" /\ key = "-" /\ replies = 0))
+ContinueGate == (advance = 1) <=> ENABLED (Next /\ (Start \/ Third \/ Verdict))
 OneReply == replies = (IF phase \in {"court", "end"} THEN 1 ELSE 0)
 EventuallyEnd == <>(phase = "end")
 =============================================================================

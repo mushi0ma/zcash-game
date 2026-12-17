@@ -12,6 +12,8 @@ import type { CaseFile, Disclosure, Graph, PublicTx, Step } from '../core/types.
 import { DECISIONS, HUNT_DAYS, MAX_TRIES, TIME, TRUST, type Choices, type DecisionId, type TargetId } from './content.ts'
 import { courtFile, disputable, judge, lessons, policeFile, progress, type Dispute, type DisputeResult, type Lesson, type Progress, type Verdict } from './court.ts'
 
+export { projectScene, type SceneView } from './projection.ts'
+
 export type KeyKind = 'full' | 'incoming'
 export type Cast = Record<string, { taddrs: string[]; shielded: string }>
 
@@ -195,8 +197,8 @@ export function act(s: GameState, a: Action, d: GameData): { state: GameState; e
   } else throw new InvalidAction(`действие ${a.type} недоступно в фазе ${s.phase}`)
 
   if (trustOf(next) !== trustOf(s)) events.push({ type: 'trust', from: trustOf(s), to: trustOf(next) })
-  if (timeOf(next) !== timeOf(s)) events.push({ type: 'time', from: timeOf(s), to: timeOf(next) })
   if (progressIn(s) && progressIn(next)) {
+    if (timeOf(next) !== timeOf(s)) events.push({ type: 'time', from: timeOf(s), to: timeOf(next) })
     const [from, to] = [progress(s, d), progress(next, d)]
     if (from.linked !== to.linked || from.traced !== to.traced || from.named !== to.named) events.push({ type: 'progress', from, to })
   }
