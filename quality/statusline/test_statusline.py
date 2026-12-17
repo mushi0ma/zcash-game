@@ -80,7 +80,7 @@ class StatuslineTest(unittest.TestCase):
             "calendar": 2,
             "steps": dict.fromkeys(REQUIRED_CHECKS, "passed"),
             "tests": {"passed": 54, "skipped": 1},
-            "fv": {"states": 81, "edges": 109, "sessionStates": 13, "sessionEdges": 92},
+            "fv": {"states": 81, "edges": 109, "sessionStates": 13, "sessionEdges": 92, "boardStates": 56, "boardEdges": 200},
             "complete": True,
         }
         self.report_path.write_text(json.dumps(report | changes), encoding="utf-8")
@@ -104,6 +104,7 @@ class StatuslineTest(unittest.TestCase):
         fields = [item["children"][0] for item in row["children"]]
         self.assertIn("FV 81/109", fields)
         self.assertIn("сессия 13/92", fields)
+        self.assertIn("доски 56/200", fields)
         self.assertIn("сессия 13/92", "  ".join(fields)[:72])
         self.assertEqual(" · ".join(fields), footer)
 

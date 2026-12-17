@@ -67,7 +67,7 @@ function checkModel(scratch, jar, model, projection) {
   return readGraph(readFileSync(join(scratch, model + '.dot'), 'utf8'), projection)
 }
 
-async function checkEngine(graph) {
+async function checkEngine(graph, boardGraph) {
   // 16 пар счётчиков ошибок независимы. Каждый worker берёт одно число ошибок первой охоты.
   const workers = [0, 1, 2, 3].map((firstMisses) => new Worker(new URL('Replay.mjs', import.meta.url), {
     workerData: { root, edges: graph.edges, firstMisses },
@@ -83,6 +83,7 @@ async function checkEngine(graph) {
     { boards: 52, pitches: 1020, fewestMisses: 11 },
   ]
   assert.deepEqual(partitions[0].boards, boardAudit)
+  assert.deepEqual(partitions[0].boardGraph, boardGraph, 'Различаются графы Board у TLC и движка')
   const seen = new Set(partitions.flatMap(({ seen }) => [...seen]))
   const actual = new Set(partitions.flatMap(({ actual }) => [...actual]))
   assert.deepEqual(seen, graph.states)
@@ -164,6 +165,19 @@ async function checkContinueControl(scratch, edges) {
   })
 }
 
+async function checkBoardControl(scratch, edges) {
+  const copy = join(scratch, 'unproven-pair')
+  copyGame(copy)
+  const engine = join(copy, 'src/game/engine.ts')
+  const source = readFileSync(engine, 'utf8')
+  const guard = 'const proven = b.txs.some'
+  assert.equal(source.split(guard).length, 2, 'Обновите контроль общего входа доски')
+  writeFileSync(engine, source.replace(guard, 'const proven = true || b.txs.some'))
+  await assert.rejects(replay({ root: copy, edges, firstMisses: 0 }), {
+    code: 'ERR_ASSERTION', message: /^BoardEvidence:/,
+  })
+}
+
 async function checkIncomingControl(scratch) {
   const copy = join(scratch, 'false-incoming')
   copyGame(copy)
@@ -214,14 +228,18 @@ try {
   const sessionGraph = checkModel(scratch, jar, 'Session', { fields: ['revision', 'history'], labels: true })
   assert.equal(sessionGraph.states.size, 13, 'Число состояний Session')
   assert.equal(sessionGraph.edges.size, 92, 'Число размеченных переходов Session')
+  const boardGraph = checkModel(scratch, jar, 'Board', { fields: ['target', 'opened', 'linked'], labels: true })
+  assert.equal(boardGraph.states.size, 56, 'Число состояний Board')
+  assert.equal(boardGraph.edges.size, 200, 'Число размеченных переходов Board')
   const runtime = await loadSession(root)
   checkSessionGraph(runtime, sessionGraph)
   checkStaleAfterReset(runtime)
-  const { boards, routes, trials, representatives } = await checkEngine(gameGraph)
+  const { boards, routes, trials, representatives } = await checkEngine(gameGraph, boardGraph)
   checkRoundTrips(runtime, representatives)
   await checkEarlyDisclosure(scratch, gameGraph.edges)
   await checkPreviewControl(scratch, gameGraph.edges)
   await checkStaleControl(scratch)
+  await checkBoardControl(scratch, gameGraph.edges)
   await checkIncomingControl(scratch)
   await checkMissingOperation(scratch)
   await checkContinueControl(scratch, gameGraph.edges)
@@ -232,9 +250,12 @@ try {
     edges: gameGraph.edges.size,
     sessionStates: sessionGraph.states.size,
     sessionEdges: sessionGraph.edges.size,
+    boardStates: boardGraph.states.size,
+    boardEdges: boardGraph.edges.size,
   }) + '\n')
   console.log(`TLC 1.7.4 · Game: ${gameGraph.states.size} состояние, ${gameGraph.edges.size} переходов · 10 проверок прошли`)
   console.log(`TLC 1.7.4 · Session: ${sessionGraph.states.size} состояний, ${sessionGraph.edges.size} размеченных перехода · 4 проверки прошли`)
+  console.log(`TLC 1.7.4 · Board: ${boardGraph.states.size} состояний, ${boardGraph.edges.size} размеченных переходов · 6 проверок прошли`)
   console.log(`Движок · ${boards} досок, ${routes} маршрутов, ${trials} исхода суда`)
   console.log(`Сохранения · восстановлены представители ${representatives.size} состояния игры`)
   console.log('Отрицательный контроль · DisclosureGate обнаружил раннее раскрытие в account')
@@ -242,6 +263,7 @@ try {
   console.log('Отрицательный контроль · исходящая записка у входящего ключа отклонена')
   console.log('Отрицательный контроль · потеря операции полного ключа обнаружена до суда')
   console.log('Отрицательный контроль · ContinueGate обнаружил потерю продолжения у третьей цели')
+  console.log('Отрицательный контроль · BoardEvidence обнаружил связь без общего входа')
   console.log('Отрицательный контроль · StaleTurn обнаружил принятый ход с ревизией до сброса')
 } finally {
   rmSync(scratch, { recursive: true, force: true })
