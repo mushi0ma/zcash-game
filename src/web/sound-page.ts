@@ -3,7 +3,7 @@
 //   /sound.html?check    проверить все звуки без колонок: не молчат, не хрипят, не щёлкают в конце
 import { AMBIENCE, EFFECTS, type Ambience, type AmbienceId, type Effect, type EffectId, type Hum, type HumLayer, type Layer, type Recipe } from '../sound/sounds.ts'
 import { createSound, DEFAULT_VOLUMES, type Bank, type Channel } from '../sound/player.ts'
-import { render } from '../sound/synth.ts'
+import { lengthOf, render } from '../sound/synth.ts'
 
 const GROUPS: [string, Partial<Record<EffectId, string>>][] = [
   ['Интерфейс', { click: 'Нажатие кнопки', open: 'Открыть адрес', reveal: 'Ключ открыл операцию' }],
@@ -349,9 +349,14 @@ async function check() {
     if (peak < 0.03) bad.push(`${p.id}: почти не слышно`)
     if (peak > 1) bad.push(`${p.id}: перегруз`)
     if (p.kind === 'effects' && tail > 0.002) bad.push(`${p.id}: обрывается щелчком`)
-    const again = b.getChannelData(0)
-    const differ = a.getChannelData(0).reduce((m, x, i) => Math.max(m, Math.abs(x - again[i])), 0)
-    if (differ > 1e-4) bad.push(`${p.id}: каждый раз разный, расхождение ${differ}`)
+    const midEcho = 'layers' in s && s.echo ? Math.floor((lengthOf(s) * a.sampleRate + a.length) / 2) : null
+    for (let ch = 0; ch < a.numberOfChannels; ch++) {
+      const samples = a.getChannelData(ch)
+      const again = b.getChannelData(ch)
+      const differ = samples.reduce((m, x, i) => Math.max(m, Math.abs(x - again[i])), 0)
+      if (!Number.isFinite(differ) || differ > 1e-4) bad.push(`${p.id}, канал ${ch + 1} — расхождение ${differ}`)
+      if (midEcho !== null && !samples.subarray(midEcho).some(x => x !== 0)) bad.push(`${p.id}, канал ${ch + 1} — эхо обрывается`)
+    }
   }
   // Плеер целиком: до unlock() молчит и не падает, после играет, меняет фон и закрывается.
   const sound = createSound()

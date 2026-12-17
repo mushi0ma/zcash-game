@@ -171,8 +171,11 @@ const webChecks = [
   }],
   ['V4-sound-check', ['sound.html?check'], async ({ read }) => {
     const output = await read('sound.html?check')
-    requireThat(output.ok === true && output.bad.length === 0 && Object.keys(output.peaks).length === 21, 'Автопроверка должна подтвердить 21 сигнал без ошибок.')
-    return { ok: true, signals: 21 }
+    requireThat(Array.isArray(output?.bad) && output.peaks, 'Страница звука не вернула результаты измерений.')
+    const signals = Object.keys(output.peaks).length
+    requireThat(output.ok === true && output.bad.length === 0 && signals === 21,
+      [`Измерено сигналов ${signals} из 21.`, ...output.bad.slice(0, 3)].join(' '))
+    return { ok: true, signals }
   }],
   ['V4-sound-editor', ['sound.html', 'Скопировать все изменения', 'Смена сцены', 'Добавить слой', 'Перезагрузка', 'Вернуть как было', 'Фон охоты', 'Остановить'], async ({ page, open }) => {
     const button = (name) => page.getByRole('button', { name, exact: true })
