@@ -29,6 +29,8 @@ export function openGame(data: GameData, storage: () => Store = () => localStora
   }
 
   let status = read()
+  // Не затираем партию, которую не смогли прочесть. После сбоя записи можно повторить попытку.
+  let writable = status !== 'blocked' && status !== 'unavailable'
   function persist(): Status {
     const text = session.export()
     try {
@@ -44,11 +46,12 @@ export function openGame(data: GameData, storage: () => Store = () => localStora
     current: () => ({ ...session.current(), status }),
     dispatch(action: Action, revision: number) {
       const result = session.dispatch(action, revision)
-      if (result.accepted && status !== 'blocked' && status !== 'unavailable') status = persist()
+      if (result.accepted && result.recorded && writable) status = persist()
       return { ...result, status }
     },
     reset() {
       const result = session.reset()
+      writable = true
       status = persist()
       return { ...result, status }
     },

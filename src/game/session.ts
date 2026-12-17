@@ -67,7 +67,7 @@ export class Session {
     return { accepted: false, reason, revision: this.#revision }
   }
 
-  dispatch(action: Action, revision: number): Accepted | Rejected {
+  dispatch(action: Action, revision: number): (Accepted & { recorded: boolean }) | Rejected {
     if (revision !== this.#revision) return this.#reject('stale')
     let next
     try {
@@ -77,11 +77,12 @@ export class Session {
       throw error
     }
     const projected = view(next.state, this.#data)
-    if (!next.events.some(e => e.type === 'link' && !e.proven)) this.#moves.push(encode(action, this.#view))
+    const recorded = !next.events.some(e => e.type === 'link' && !e.proven)
+    if (recorded) this.#moves.push(encode(action, this.#view))
     this.#state = next.state
     this.#view = projected
     this.#revision++
-    return { ...this.current(), accepted: true, events: next.events }
+    return { ...this.current(), accepted: true, recorded, events: next.events }
   }
 
   export(): string {
@@ -91,9 +92,8 @@ export class Session {
   #replay(move: unknown) {
     const action = decode(move, this.#view)
     if (!action) return null
-    const count = this.#moves.length
     const result = this.dispatch(action, this.#revision)
-    if (!result.accepted || this.#moves.length !== count + 1) return null
+    if (!result.accepted || !result.recorded) return null
     return { action: action.type, view: result.view, events: result.events }
   }
 

@@ -12,7 +12,10 @@ import { debugActions, verifyAutosave, verifyDebug, verifyDebugRelease, verifyDe
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const prefix = '/verify/nested/'
-const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm' }
+const mime = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm',
+  '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png',
+}
 const phases = ['prologue', 'hunt:target1', 'hunt:target2', 'receive', 'hunt:target3', 'dest', 'hide', 'key', 'account', 'cash', 'defense', 'court', 'end']
 const cliPrologue = [1, 1, 2, 2, 2, 1, 1, 2, 2, 2, 1]
 const cliEndings = [
@@ -335,6 +338,9 @@ try {
     requireThat(result.live === false && result.same === null && Number.isInteger(result.notes) && result.notes > 0 && result.runs === 76, 'Ожидались сохранённые данные без сверки живой расшифровки и 76 маршрутов.')
     await open('sound.html')
     await page.getByRole('heading', { name: 'Звуки игры' }).waitFor()
+    const styled = await page.evaluate(() => [...document.querySelectorAll('link[rel~="stylesheet"]')]
+      .every(link => link.sheet?.cssRules.length > 0))
+    requireThat(styled, 'Редактор звуков не загрузил внешние стили. Проверьте путь и тип text/css.')
     return { live: false, same: null, notes: result.notes, routes: result.runs, soundEditorReady: true, servedSha256: host.fingerprint() }
   }))
   if (!doctorOnly) {
@@ -343,7 +349,7 @@ try {
     const devChecks = [
       ['V5-debug', debugActions(phases), verifyDebug],
       ['V5-debug-retry', ['debug.html', 'HTTP 503 для data/ledger.json', 'Повторить загрузку'], verifyDebugRetry],
-      ['V6-autosave', ['check.html?scene=prologue', 'Локальный импорт web/game-save.ts', 'Один ход', 'Перезагрузка'], verifyAutosave],
+      ['V6-autosave', ['check.html?scene=prologue', 'Локальный импорт web/game-save.ts', 'Начало охоты', 'Неподтверждённая пара', 'Старый клик', 'Открытие адреса', 'Перезагрузка'], verifyAutosave],
     ]
     if (ready) {
       for (const [id, actions, verify] of webChecks) await record(id, actions, () => withPage(browser, host.url, verify))

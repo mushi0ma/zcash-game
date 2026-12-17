@@ -41,6 +41,7 @@ export async function loadRecordedData(root) {
 export function gameSnapshot(state, current) {
   return encode(gameFields, {
     ...state.choices,
+    account: current.account,
     phase: state.phase,
     misses: current.hunt?.tried.length ?? 0,
     access: current.revealed ? state.choices.key : '-',
@@ -75,6 +76,8 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
       assert.equal(current.verdict, null)
       assert.deepEqual(current.graph, { nodes: [], payments: [], links: [] })
     } else assert.equal(current.preview, null, 'PreviewGate: ' + state.phase)
+    assert.equal(current.account, account ?? null, 'AccountGate: ' + model)
+    if (state.phase === 'defense') assert.equal(current.verdict.disputeResult, null, 'OneReply: ' + model)
     assert(current.trust >= 0 && current.trust <= 100)
     assert(current.time === null || [1, 2, 3].includes(current.time))
     if (current.progress) assert(Object.values(current.progress).every((value) => value >= 0 && value <= 1))
@@ -225,6 +228,7 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
       assert(0 <= money.kept && money.kept <= money.out && money.out < money.stolen)
 
       const response = court.events.find((event) => event.type === 'dispute')?.result ?? 'silent'
+      assert.equal(verdict.disputeResult, response === 'silent' ? null : response, 'OneReply: ' + court.model)
       assert.equal(verdict.caught, response === 'caught')
       if (choices.key === 'refuse') assert(!verdict.caught)
       if (verdict.caught) assert.equal(verdict.years, current.view.verdict.years + 1)

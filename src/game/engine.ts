@@ -10,7 +10,7 @@ import { addrId, buildGraph, payees, type TimedTx } from '../core/graph.ts'
 import { visibleSteps, withTxs, type ShownStep } from '../core/story.ts'
 import type { CaseFile, Disclosure, Graph, PublicTx, Step } from '../core/types.ts'
 import { DECISIONS, HUNT_DAYS, MAX_TRIES, TIME, TRUST, type Choices, type DecisionId, type TargetId } from './content.ts'
-import { courtFile, disputable, judge, lessons, policeFile, progress, type Dispute, type Lesson, type Progress, type Verdict } from './court.ts'
+import { courtFile, disputable, judge, lessons, policeFile, progress, type Dispute, type DisputeResult, type Lesson, type Progress, type Verdict } from './court.ts'
 
 export type KeyKind = 'full' | 'incoming'
 export type Cast = Record<string, { taddrs: string[]; shielded: string }>
@@ -76,7 +76,7 @@ export type GameEvent =
   /** Следствие продвинулось или потеряло след. */
   | { type: 'progress'; from: Progress; to: Progress }
   /** ok: улика ослабла. weak: почти не подействовало. caught: ключ показал, что это ложь. */
-  | { type: 'dispute'; result: 'ok' | 'weak' | 'caught' }
+  | { type: 'dispute'; result: DisputeResult }
   | { type: 'phase'; phase: Phase }
 
 /**
@@ -295,6 +295,8 @@ export interface View {
   /** Расследование. Только пока игрок охотится на первую или вторую цель. */
   hunt: Hunt | null
   decision: { id: DecisionId; question: string; options: { id: string; text: string }[] } | null
+  /** Выбор счёта после полного ключа. До решения или при пропуске вопроса — null. */
+  account: NonNullable<Choices['account']> | null
   canContinue: boolean
   trust: number
   /** Со второго акта: сколько выводов частями игрок успеет сделать до задержания. */
@@ -345,6 +347,7 @@ export function view(s: GameState, d: GameData): View {
           options: Object.entries(DECISIONS[s.phase].options).map(([id, text]) => ({ id, text })),
         }
       : null,
+    account: s.choices.account ?? null,
     canContinue: WATCH.includes(s.phase),
     trust: trustOf(s),
     time: hunting ? null : timeOf(s),
