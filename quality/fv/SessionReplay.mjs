@@ -51,7 +51,10 @@ function snapshot(session) {
 }
 
 function assertRejected(session, before, result, reason, label) {
-  assert.deepEqual(result, { accepted: false, reason, revision: before.frame.revision }, label)
+  const { message, ...refusal } = result
+  assert.deepEqual(refusal, { accepted: false, reason, revision: before.frame.revision }, label)
+  if (reason === 'invalid-action') assert.ok(typeof message === 'string' && message.length > 0, label)
+  else assert.equal(message, undefined, label)
   assert.deepEqual(snapshot(session), before, label)
 }
 

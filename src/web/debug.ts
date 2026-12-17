@@ -115,7 +115,7 @@ function act(action: Action, revision: number) {
   try {
     const result = sandbox.dispatch(action, revision)
     if (!result.accepted) {
-      note(result.reason === 'stale' ? 'Кадр уже изменился. Повторите действие.' : 'Действие недоступно. Проверьте адреса и повторные письма.')
+      note(result.reason === 'stale' ? 'Кадр уже изменился. Повторите действие.' : result.message ?? 'Действие недоступно.')
       return
     }
     render()
@@ -130,6 +130,8 @@ function actions(v: View, revision: number) {
   panel.replaceChildren()
   const send = (a: Action) => act(a, revision)
   const { hunt, decision } = v
+  if (v.preview) panel.append(el('p', 'Пролог · зал суда · две независимые закрытые операции'),
+    line(...v.preview.operations.map(op => el('code', op.id + ' · ????'))))
   if (v.canContinue) panel.append(button('continue', 'Продолжить →', () => send({ type: 'continue' })))
   if (decision) panel.append(el('h3', decision.question), line(...decision.options.map(o =>
     button('choose-' + o.id, o.text, () => send({ type: 'choose', option: o.id })))))
@@ -196,6 +198,7 @@ function compare(id: string) {
 
 function describe(e: GameEvent): string {
   switch (e.type) {
+    case 'open': return 'Открыт адрес на доске'
     case 'phase': return 'Фаза → ' + e.phase
     case 'attack': return 'Письмо · ' + e.target + ' · ' + e.result
     case 'link': return e.proven ? 'Общий вход подтверждён' : 'Общий вход не найден'
@@ -343,7 +346,7 @@ function render() {
   byId('access').textContent = v.revealed ? 'Доступно сравнение публичного и раскрытого графа.' :
     v.verdict ? 'Ключ не передан. Показаны только открытые сведения и показания.' : 'Раскрытие недоступно до защиты.'
   byId('events').replaceChildren(...(events.length ? events.map(e => line(el('code', e.type), describe(e))) :
-    [el('p', action === 'open' ? 'Открыт адрес на доске' : 'Начало истории')]))
+    [el('p', 'Начало истории')]))
   actions(v, revision)
   drawViews()
   drawVerdict(v)

@@ -11,6 +11,7 @@
     "test": "node --test --experimental-test-isolation=none",
     "typecheck": "tsc",
     "lint": "node quality/static/check.mjs",
+    "calendar": "node quality/calendar/check.mjs",
     "statusline": "python3 quality/statusline/test_statusline.py",
     "fv": "node quality/fv/check.mjs",
     "verify": "node .cursor/skills/verify-zcash-game/verify.mjs",

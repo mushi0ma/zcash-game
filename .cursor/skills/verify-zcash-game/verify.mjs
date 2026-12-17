@@ -8,7 +8,7 @@ import { createServer } from 'node:http'
 import { extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { debugActions, verifyDebug, verifyDebugRelease } from './debug.mjs'
+import { debugActions, verifyAutosave, verifyDebug, verifyDebugRelease, verifyDebugRetry, withDevServer } from './debug.mjs'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const prefix = '/verify/nested/'
@@ -28,6 +28,16 @@ const exec = promisify(execFile)
 class CheckFailure extends Error {}
 function requireThat(condition, message) {
   if (!condition) throw new CheckFailure(message)
+}
+
+function requirePrologue(scene) {
+  const preview = scene.preview
+  requireThat(preview?.location === 'court' && Object.keys(preview).sort().join(',') === 'location,operations'
+    && Array.isArray(preview.operations) && preview.operations.length === 2
+    && preview.operations.every((operation, index) => operation?.id === `sealed-${index + 1}` && operation.opened === false
+      && Object.keys(operation).sort().join(',') === 'id,opened'), 'Пролог должен содержать две закрытые операции без данных транзакций.')
+  requireThat(scene.graph.nodes.length === 0 && scene.graph.payments.length === 0 && scene.graph.links.length === 0
+    && scene.revealed === null && scene.verdict === null, 'В прологе граф должен быть пуст, раскрытие и приговор отсутствовать.')
 }
 
 async function startServer() {
@@ -105,12 +115,14 @@ const webChecks = [
       const scene = await read(`check.html?scene=${phase}`)
       const observer = index < 5 ? 'player' : index < 10 ? 'investigator' : 'court'
       requireThat(scene.phase === phase && scene.observer === observer, `Не открылась ожидаемая сцена ${phase}.`)
+      if (phase === 'prologue') requirePrologue(scene)
+      else requireThat(scene.preview === null, `Предпросмотр пролога присутствует в фазе ${phase}.`)
       if (phase === 'hunt:target3') {
         requireThat(scene.hunt === null && scene.graph.payments.length === 0 && scene.graph.nodes.filter((node) => node.kind === 'sealed' && !node.opened).length === 2, 'У третьей цели ожидались два закрытых узла без платежей.')
       }
       observed.push({ phase, observer })
     }
-    return { scenes: observed, target3: { sealed: 2, payments: 0 } }
+    return { scenes: observed, prologue: { location: 'court', sealed: 2, graphEmpty: true, revealed: false, verdict: false }, target3: { sealed: 2, payments: 0 } }
   }],
   ['V2', [
     'check.html?scene=defense&hide=separate&key=refuse',
@@ -238,6 +250,8 @@ async function runCli(options) {
 
 async function checkHunt() {
   const stdout = await runCli(cliHunt)
+  requireThat(/^── prologue · глазами: player[^\n]*\n\s*Зал суда · закрытые операции без установленной связи \[\?\?\?\?\]  \[\?\?\?\?\]$/m.test(stdout),
+    'CLI должен показать зал суда и две закрытые операции в прологе.')
   const tries = [...stdout.matchAll(/^Осталось попыток: (\d+)$/gm)].map((match) => Number(match[1]))
   requireThat(tries.join(',') === '3,2,2,1,3,3,3', 'Неверная последовательность счётчиков попыток.')
   const duplicateRejected = /^Нельзя: такое письмо уже отправляли\.$/m.test(stdout)
@@ -321,16 +335,24 @@ try {
     return { live: false, same: null, notes: result.notes, routes: result.runs, soundEditorReady: true, servedSha256: host.fingerprint() }
   }))
   if (!doctorOnly) {
-    const debug = debugActions(phases)
     const release = ['dist', `${prefix}debug.html`]
+    const devActions = ['Vite', 'Свободный порт на 127.0.0.1']
+    const devChecks = [
+      ['V5-debug', debugActions(phases), verifyDebug],
+      ['V5-debug-retry', ['debug.html', 'HTTP 503 для data/ledger.json', 'Повторить загрузку'], verifyDebugRetry],
+      ['V6-autosave', ['check.html?scene=prologue', 'Локальный импорт web/game-save.ts', 'Один ход', 'Перезагрузка'], verifyAutosave],
+    ]
     if (ready) {
       for (const [id, actions, verify] of webChecks) await record(id, actions, () => withPage(browser, host.url, verify))
       await record('V5-debug-release', release, () => withPage(browser, host.url, ({ page }) => verifyDebugRelease(root, page, host.url, requireThat)))
-      await record('V5-debug', debug, () => verifyDebug({ root, browser, phases, withPage, requireThat }))
+      await record('dev-server', devActions, () => withDevServer(root, requireThat, async (url) => {
+        for (const [id, actions, run] of devChecks) await record(id, actions, () => run({ url, browser, phases, withPage, requireThat }))
+        return { stopped: true }
+      }))
     } else {
-      for (const [id, actions] of webChecks) report.checks.push({ id, actions, status: 'blocked', reason: 'Браузер или сборка не прошли запуск и диагностику.' })
-      report.checks.push({ id: 'V5-debug-release', actions: release, status: 'blocked', reason: 'Браузер или сборка не прошли запуск и диагностику.' })
-      report.checks.push({ id: 'V5-debug', actions: debug, status: 'blocked', reason: 'Браузер или сборка не прошли запуск и диагностику.' })
+      for (const [id, actions] of [...webChecks, ['V5-debug-release', release], ['dev-server', devActions], ...devChecks]) {
+        report.checks.push({ id, actions, status: 'blocked', reason: 'Браузер или сборка не прошли запуск и диагностику.' })
+      }
     }
     await record('V1-cli', ['WALLETS_DIR=/dev/null', 'pnpm play', cliHunt], checkHunt)
     await record('V1-cli-incomplete', ['WALLETS_DIR=/dev/null', 'pnpm play', [1]], checkIncompleteCli)

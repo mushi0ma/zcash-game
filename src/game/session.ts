@@ -4,7 +4,7 @@ import { act, InvalidAction, newGame, PHASES, view, type Action, type GameData, 
 export type Frame = { readonly revision: number; readonly view: View }
 export type Accepted = Frame & { accepted: true; events: GameEvent[] }
 type Reason = 'stale' | 'invalid-action' | 'invalid-save' | 'version' | 'dataset'
-type Rejected = { accepted: false; revision: number; reason: Reason }
+type Rejected = { accepted: false; revision: number; reason: Reason; message?: string }
 type Move = [Action['type'], ...number[]]
 const VERSION = 2
 
@@ -73,7 +73,7 @@ export class Session {
     try {
       next = act(this.#state, action, this.#data)
     } catch (error) {
-      if (error instanceof InvalidAction) return this.#reject('invalid-action')
+      if (error instanceof InvalidAction) return { ...this.#reject('invalid-action'), message: error.message }
       throw error
     }
     const projected = view(next.state, this.#data)

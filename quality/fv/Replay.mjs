@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isMainThread, parentPort, workerData } from 'node:worker_threads'
 
-const gameFields = ['phase', 'misses', 'hide', 'key', 'account', 'cash', 'access', 'replies']
+const gameFields = ['phase', 'misses', 'hide', 'key', 'account', 'cash', 'access', 'replies', 'preview']
 const encode = (fields, record) => fields.map((field) => record[field] ?? '-').join('|')
 export const edge = (from, to, label) => label ? from + ' → ' + label + ' → ' + to : from + ' → ' + to
 
@@ -45,6 +45,7 @@ export function gameSnapshot(state, current) {
     misses: current.hunt?.tried.length ?? 0,
     access: current.revealed ? state.choices.key : '-',
     replies: ['court', 'end'].includes(state.phase) ? 1 : 0,
+    preview: current.preview?.operations.length ?? 0,
   })
 }
 
@@ -65,6 +66,15 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
     seen.add(model)
     if (!representatives.has(model)) representatives.set(model, actions)
 
+    if (state.phase === 'prologue') {
+      assert.deepEqual(current.preview, {
+        location: 'court',
+        operations: [{ id: 'sealed-1', opened: false }, { id: 'sealed-2', opened: false }],
+      }, 'PreviewGate: prologue')
+      assert.equal(current.observer, 'player')
+      assert.equal(current.verdict, null)
+      assert.deepEqual(current.graph, { nodes: [], payments: [], links: [] })
+    } else assert.equal(current.preview, null, 'PreviewGate: ' + state.phase)
     assert(current.trust >= 0 && current.trust <= 100)
     assert(current.time === null || [1, 2, 3].includes(current.time))
     if (current.progress) assert(Object.values(current.progress).every((value) => value >= 0 && value <= 1))
@@ -72,6 +82,12 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
     assert(!current.graph.payments.some((payment) => payment.source === 'key' || payment.memo))
     assert.equal(Boolean(current.revealed), trial && hasKey, 'DisclosureGate: ' + model)
 
+    if (trial) {
+      for (const id of ['accomplice_share', 'accomplice_asks']) {
+        assert(current.graph.nodes.some(n => n.kind === 'sealed' && !n.opened && n.txid === data.txids[id]),
+          'PreviewGate: отсутствует публичное основание пролога в ' + model)
+      }
+    }
     if (current.revealed) {
       const visible = stepsOf(state, data)
       const txids = new Set(visible.map((item) => data.txids[item.id]))

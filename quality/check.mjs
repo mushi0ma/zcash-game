@@ -33,6 +33,7 @@ const base = process.env.BASE_SHA
 const commands = {
   lint: ['lint', ...(base ? ['--base', base] : [])],
   statusline: ['statusline'],
+  calendar: ['calendar'],
   test: ['test', '--test-reporter=tap'],
   build: ['build'],
   fv: ['fv'],
@@ -60,6 +61,7 @@ for (const [name, args] of Object.entries(commands)) {
   } else {
     process.stdout.write(run.stdout)
   }
+  if (name === 'calendar' && run.status === 0) report.calendar = JSON.parse(readFileSync('quality/calendar/baseline.json', 'utf8')).length
   if (name === 'fv' && run.status === 0) report.fv = JSON.parse(readFileSync('.quality/fv.json', 'utf8'))
   report.steps[name] = run.status === 0 ? 'passed' : 'failed'
   save()

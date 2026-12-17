@@ -19,7 +19,7 @@ TOOL = {
         "openai/ui": {"entrypoints": [{"type": "statusline", "resourceUri": URI}]}
     },
 }
-CHECKS = {"statusline": "statusline", "lint": "статика", "test": "тесты", "build": "сборка", "fv": "FV", "verify": "smoke"}
+CHECKS = {"calendar": "календарь", "statusline": "statusline", "lint": "статика", "test": "тесты", "build": "сборка", "fv": "FV", "verify": "smoke"}
 GAME = Path(__file__).resolve().parents[2]
 
 
@@ -88,6 +88,9 @@ def summary(report):
         details.append(f"FV {fv['states']}/{fv['edges']}")
         if all(number(fv.get(key)) for key in ("sessionStates", "sessionEdges")):
             details.append(f"сессия {fv['sessionStates']}/{fv['sessionEdges']}")
+    pending = report.get("calendar")
+    if number(pending) and pending:
+        details.append(f"Р8 · открыто {pending}")
     source = report.get("source")
     if source in ("recorded", "live"):
         details.append(source)
