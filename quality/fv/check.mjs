@@ -177,6 +177,19 @@ async function checkIncomingControl(scratch) {
   await assert.rejects(loadSession(copy), { message: /^disclosures\.json: записка не относится к переводу счёта/ })
 }
 
+async function checkMissingOperation(scratch) {
+  const copy = join(scratch, 'lost-operation')
+  copyGame(copy)
+  const path = join(copy, 'data/disclosures.json')
+  const both = JSON.parse(readFileSync(path, 'utf8'))
+  const { now_tog_stay_drop: id } = JSON.parse(readFileSync(join(copy, 'data/txids.json'), 'utf8'))
+  const tx = both.full.txs.find(t => t.txid === id)
+  assert(tx.notes.length && tx.notes.every(n => n.direction === 'internal'))
+  tx.notes = []
+  writeFileSync(path, JSON.stringify(both))
+  await assert.rejects(loadSession(copy), { message: /^disclosures\.json: пропущена операция исходного счёта/ })
+}
+
 async function checkStaleControl(scratch) {
   const copy = join(scratch, 'stale-dispatch')
   copyGame(copy)
@@ -210,6 +223,7 @@ try {
   await checkPreviewControl(scratch, gameGraph.edges)
   await checkStaleControl(scratch)
   await checkIncomingControl(scratch)
+  await checkMissingOperation(scratch)
   await checkContinueControl(scratch, gameGraph.edges)
   const cache = join(root, '.quality')
   mkdirSync(cache, { recursive: true })
@@ -226,6 +240,7 @@ try {
   console.log('Отрицательный контроль · DisclosureGate обнаружил раннее раскрытие в account')
   console.log('Отрицательный контроль · PreviewGate обнаружил открытую операцию в прологе')
   console.log('Отрицательный контроль · исходящая записка у входящего ключа отклонена')
+  console.log('Отрицательный контроль · потеря операции полного ключа обнаружена до суда')
   console.log('Отрицательный контроль · ContinueGate обнаружил потерю продолжения у третьей цели')
   console.log('Отрицательный контроль · StaleTurn обнаружил принятый ход с ревизией до сброса')
 } finally {

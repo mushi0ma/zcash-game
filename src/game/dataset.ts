@@ -158,6 +158,10 @@ function readDisclosure(value: unknown, kind: KeyKind, { ledger, cast, steps, tx
     const notes = notesById.get(txids[step.id]) ?? []
     const sent = step.kind === 'send' && step.from === 'player_main'
     const shieldedHere = step.kind === 'shield' && step.from.split('+').every(a => a.startsWith('player_main:t'))
+    // В зафиксированном сценарии полный ключ открывает каждую такую операцию, включая выводы со сдачей.
+    if (kind === 'full' && (sent || shieldedHere) && !notes.length) {
+      bad('disclosures', 'пропущена операция исходного счёта')
+    }
     if (notes.some(n => n.direction === 'internal') && !sent && !shieldedHere) {
       bad('disclosures', 'сдача не относится к исходному счёту')
     }
@@ -191,11 +195,13 @@ function checkIncoming(full: Disclosure, incoming: Disclosure) {
   }
 }
 
-/** Сверяем результат WASM с парной расшифровкой без чтения второго ключа. */
+/** Порядок связей участвует в нумерации возражений v2. Эталон уже проверен при загрузке. */
 export function validateDisclosure(value: unknown, kind: KeyKind, data: Dataset): Disclosure {
   const result = readDisclosure(value, kind, data)
-  if (kind === 'incoming') checkIncoming(data.saved.full, result)
-  else checkIncoming(result, data.saved.incoming)
+  const fields = ['transparentAddresses', 'txs', 'txid', 'notes', 'pool', 'index', 'direction', 'value', 'recipient', 'memo']
+  if (JSON.stringify(result, fields) !== JSON.stringify(data.saved[kind], fields)) {
+    bad('disclosures', `результат WASM для ${kind} расходится с версией данных`)
+  }
   return result
 }
 

@@ -136,3 +136,22 @@ test('записка сдачи другого счёта недоступна �
   tx.notes.push({ ...change, index: 0 })
   assert.throws(() => parseDataset(withFile('disclosures', saved)), /disclosures\.json/u)
 })
+
+test('пропавшая внутренняя записка не может изменить приговор при том же журнале v2', () => {
+  const saved = structuredClone(actual.saved)
+  const tx = saved.full.txs.find(t => t.txid === actual.txids.now_tog_stay_drop)
+  assert.ok(tx && tx.notes.length && tx.notes.every(n => n.direction === 'internal'))
+  tx.notes = []
+  assert.throws(() => validateDisclosure(saved.full, 'full', actual), /disclosures\.json/u)
+  assert.throws(() => parseDataset(withFile('disclosures', saved)), /disclosures\.json/u)
+})
+
+test('для того же набора данных WASM не может изменить порядок открытых операций', () => {
+  for (const kind of ['full', 'incoming'] as const) {
+    const original = actual.saved[kind]
+    assert.deepEqual(validateDisclosure(structuredClone(original), kind, actual), original)
+  }
+  const live = structuredClone(actual.saved.full)
+  live.txs.reverse()
+  assert.throws(() => validateDisclosure(live, 'full', actual), /disclosures\.json/u)
+})
