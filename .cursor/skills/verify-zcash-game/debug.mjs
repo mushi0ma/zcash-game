@@ -8,7 +8,7 @@ const legacy = JSON.stringify({ phase: 'prologue', choices: {}, wrong: { target1
 
 export function debugActions(phases) {
   return [pageName, ...phases.map((phase) => `${pageName}?scene=${phase}`), defensePath,
-    'Выбор сцены', 'Сравнить защиты', 'Оспорить', 'Назад', 'Вперёд', 'Промолчать', 'С начала', 'Дальше', 'Открыть адрес',
+    'Боковая панель и узкий экран', 'Узел и таблица графа', 'View', 'Параметры', 'Раскрытие', 'Обвинения', 'Сравнить защиты', 'Оспорить', 'Назад', 'Вперёд', 'Промолчать', 'С начала', 'Дальше', 'Открыть адрес',
     'Экспорт примера', 'Импорт в чистой вкладке', 'Мусорный импорт', 'HTML как входные данные', 'Сверка двух сохранений']
 }
 
@@ -49,10 +49,13 @@ export async function verifyDebug({ url, browser, phases, withPage, requireThat 
       return (await controls('digest').innerText()).trim()
     }
     const exportExample = async () => {
+      await controls('exchange').click()
       await controls('export').click()
       await waitText(page, '#notice', 'История экспортирована')
       const example = await controls('example').inputValue()
       const saved = JSON.parse(example)
+      await page.keyboard.press('Escape')
+      await controls('transfer').waitFor({ state: 'hidden' })
       requireThat(Object.keys(saved).sort().join(',') === 'actions,dataset,version' && Array.isArray(saved.actions), 'Пример должен содержать версию, отпечаток данных и список действий.')
       return example
     }
@@ -63,19 +66,42 @@ export async function verifyDebug({ url, browser, phases, withPage, requireThat 
 
     await open(pageName)
     await phaseIs('prologue')
-    await controls('actions').getByText('Пролог · зал суда · две независимые закрытые операции', { exact: true }).waitFor()
+    await controls('actions').getByText('Зал суда', { exact: true }).waitFor()
+    await controls('actions').getByText('Две независимые закрытые операции', { exact: true }).waitFor()
+    requireThat(await controls('diagram').locator('.operation').filter({ hasText: /sealed-[12].*Закрыто/ }).count() === 2
+      && await controls('diagram').locator('.edges,button').count() === 0, 'В прологе должны быть только две закрытые операции без графа.')
     const initial = await digest()
     await requireSaves([null, null])
     const seeds = [legacy, JSON.stringify(JSON.parse(await exportExample()), null, 2)]
     await requireSaves([null, null])
     await page.evaluate(({ keys, seeds }) => keys.forEach((key, index) => localStorage.setItem(key, seeds[index])), { keys: saveKeys, seeds })
 
+    await controls('routes').getByRole('button', { name: /Цель 2/ }).click()
+    await phaseIs('hunt:target2')
+    const beforeInspect = await digest()
+    const diagram = controls('diagram')
+    requireThat(await diagram.getByRole('button').count() === 4 && await diagram.locator('.edges path').count() === 5,
+      'На доске второй цели ожидаются четыре узла и пять платежей.')
+    await diagram.getByRole('button').first().click()
+    requireThat(await controls('facts').isVisible() && await controls('filter').inputValue() !== ''
+      && await controls('graph').getByText('Узлы · 1', { exact: true }).isVisible(), 'Выбор узла должен отфильтровать список.')
+    await page.getByRole('button', { name: 'View', exact: true }).click()
+    requireThat(await controls('after').isVisible() && JSON.parse(await controls('after').innerText()).phase === 'hunt:target2'
+      && await digest() === beforeInspect, 'Просмотр узла и снимков должен сохранить кадр.')
+    await page.setViewportSize({ width: 320, height: 680 })
+    await controls('jump').selectOption('defense')
+    await phaseIs('defense')
+    requireThat(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      'На узком экране панель выходит за пределы страницы.')
+    await page.setViewportSize({ width: 1280, height: 800 })
+
     for (const [index, phase] of phases.entries()) {
       await open(`${pageName}?scene=${phase}`)
       await phaseIs(phase)
-      const observer = index < 5 ? 'player' : index < 10 ? 'investigator' : 'court'
+      const observer = index < 5 ? 'Игрок' : index < 10 ? 'Следствие' : 'Суд'
       const status = (await controls('status').innerText()).trim()
-      requireThat(status.includes(phase) && status.includes(observer) && status.includes('recorded'), `Строка разработчика не подтвердила фазу, наблюдателя и режим для ${phase}.`)
+      requireThat(status.includes(observer) && await page.getByText('recorded', { exact: true }).isVisible()
+        && await controls('routes').locator('[aria-current=true]').getAttribute('value') === phase, `Строка разработчика не подтвердила фазу, наблюдателя и режим для ${phase}.`)
       await requireSaves(seeds)
     }
 
@@ -85,6 +111,15 @@ export async function verifyDebug({ url, browser, phases, withPage, requireThat 
     await open(defensePath)
     await phaseIs('defense')
     const beforeDefense = await digest()
+    const publicLinks = Number(await controls('link-count').innerText())
+    await controls('reveal').check()
+    requireThat(Number(await controls('link-count').innerText()) > publicLinks, 'Граф и счётчики должны отразить раскрытие.')
+    await page.getByRole('button', { name: 'Обвинения', exact: true }).click()
+    await controls('verdict').getByRole('button', { name: 'Показать', exact: true }).first().click()
+    requireThat(await controls('facts').isVisible() && await diagram.locator('.marked').count() > 0, 'Путь должен выделяться на доске.')
+    await controls('reveal').uncheck()
+    requireThat(Number(await controls('link-count').innerText()) === publicLinks && await digest() === beforeDefense,
+      'Повторное скрытие должно вернуть исходную проекцию без игрового хода.')
     const history = await controls('history').innerText()
     requireThat(history.trim() !== '', 'История должна показывать пройденные действия.')
     requireThat(await controls('reveal').isEnabled(), 'В суде с переданным ключом раскрытие должно быть доступно.')
@@ -127,6 +162,7 @@ export async function verifyDebug({ url, browser, phases, withPage, requireThat 
     await phaseIs('hunt:target1')
     await controls('open').click()
     await controls('events').filter({ hasText: 'Открыт адрес на доске' }).waitFor()
+    await controls('settings').click()
     await controls('scene').selectOption('receive')
     await controls('go').click()
     await phaseIs('receive')
@@ -138,11 +174,13 @@ export async function verifyDebug({ url, browser, phases, withPage, requireThat 
       const field = clean.locator('#example')
       const submit = () => clean.locator('#import').click()
       const reject = async (value, notice) => {
+        if (!await field.isVisible()) await clean.locator('#exchange').click()
         await field.fill(value)
         await submit()
         await waitText(clean, '#notice', notice)
         requireThat((await clean.locator('#digest').innerText()).trim() === challenged && await clean.locator('#history').innerText() === challengedHistory, 'Отказ импорта должен оставить View и историю прежними.')
       }
+      await clean.locator('#exchange').click()
       await field.fill(example)
       await submit()
       await waitText(clean, '#notice', 'История восстановлена')

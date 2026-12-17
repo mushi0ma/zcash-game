@@ -2,6 +2,7 @@ import { CHARGES, complete, DECISIONS, DISPUTE, PHASES, PROVEN, Sandbox, SUSPECT
   type Action, type Choices, type GameEvent, type Phase, type View } from '../game/sandbox.ts'
 import { addresses } from '../game/session.ts'
 import { loadData } from './data.ts'
+import { drawDiagram } from './debug-graph.ts'
 
 if (!import.meta.env.DEV) throw new Error('Песочница доступна только в режиме разработки')
 
@@ -36,7 +37,37 @@ function table(headers: string[], rows: (string | Node)[][]) {
 const pct = (value: number) => (value * 100).toFixed(2).replace(/\.?0+$/, '') + '%'
 const amount = (value: number) => (value / 1e8).toFixed(8).replace(/\.?0+$/, '') + ' TAZ'
 const short = (id: string) => id.length > 21 ? id.slice(0, 11) + '…' + id.slice(-6) : id
-const note = (text: string) => { byId('notice').textContent = text }
+const scenario = byId<HTMLDialogElement>('scenario')
+const transfer = byId<HTMLDialogElement>('transfer')
+const jump = byId<HTMLSelectElement>('jump')
+const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.tabs button'))
+const phaseNames: Record<Phase, string> = {
+  prologue: 'Пролог', 'hunt:target1': 'Цель 1', 'hunt:target2': 'Цель 2', 'hunt:target3': 'Цель 3',
+  receive: 'Приём средств', dest: 'Канал вывода', hide: 'Скрытие', key: 'Ключ просмотра',
+  account: 'Смена счёта', cash: 'Вывод средств', defense: 'Защита', court: 'Суд', end: 'Итог',
+}
+const groups: Partial<Record<Phase, string>> = {
+  prologue: 'Вступление', 'hunt:target1': 'Охота', dest: 'Следствие', key: 'Ключ и вывод', defense: 'Суд и итог',
+}
+function note(text: string) {
+  const dialog = document.querySelector('dialog[open]')
+  const notice = byId('messages')
+  if (dialog) dialog.append(notice)
+  else byId('app').before(notice)
+  byId('notice').textContent = text
+}
+function inspect(section: string) {
+  for (const tab of tabs) {
+    const id = tab.getAttribute('aria-controls')!
+    tab.setAttribute('aria-pressed', String(id === section))
+    byId(id).hidden = id !== section
+  }
+}
+for (const tab of tabs) tab.onclick = () => inspect(tab.getAttribute('aria-controls')!)
+for (const dialog of [scenario, transfer]) {
+  dialog.querySelector('button')!.onclick = () => dialog.close()
+  dialog.onclose = () => { if (dialog.contains(byId('messages'))) note('') }
+}
 const example = byId<HTMLTextAreaElement>('example')
 const scene = byId<HTMLSelectElement>('scene')
 const reveal = byId<HTMLInputElement>('reveal')
@@ -49,6 +80,7 @@ const labels: Record<keyof Choices, string> = {
 const missing = { account: 'Нужны скрытие и полный ключ', cash: 'При открытом переводе вывод уже выполнен' }
 let sandbox: Sandbox
 let path: string[] = []
+let currentScene: Choices & { dispute?: string } = {}
 
 function configure(phase: Phase, wanted: Choices & { dispute?: string } = {}) {
   scene.value = phase
@@ -105,9 +137,10 @@ function loadScene(params: URLSearchParams) {
     note(error instanceof Error ? error.message : 'Не удалось открыть сцену')
     return
   }
-  const phase = sandbox.current().view.phase
-  configure(phase, Object.fromEntries(params))
+  scenario.close()
+  inspect('log')
   render()
+  byId('scene-name').scrollIntoView({ block: 'nearest' })
   history.replaceState(null, '', location.pathname + (params.size ? '?' + params : ''))
 }
 
@@ -130,9 +163,13 @@ function actions(v: View, revision: number) {
   panel.replaceChildren()
   const send = (a: Action) => act(a, revision)
   const { hunt, decision } = v
-  if (v.preview) panel.append(el('p', 'Пролог · зал суда · две независимые закрытые операции'),
-    line(...v.preview.operations.map(op => el('code', op.id + ' · ????'))))
-  if (v.canContinue) panel.append(button('continue', 'Продолжить →', () => send({ type: 'continue' })))
+  if (v.preview) panel.append(el('div', el('h3', 'Зал суда'), el('p', 'Две независимые закрытые операции')))
+  if (v.phase === 'hunt:target3') panel.append(el('p', 'У цели нет открытых платежей.'))
+  if (v.verdict) {
+    const { years, money } = v.verdict
+    panel.append(el('h3', (v.phase === 'defense' ? 'Запрос обвинения' : 'Приговор') + ' · ' + years + ' г. · ' + amount(money.kept)))
+  }
+  if (v.canContinue) panel.append(button('continue', 'Продолжить  →', () => send({ type: 'continue' })))
   if (decision) panel.append(el('h3', decision.question), line(...decision.options.map(o =>
     button('choose-' + o.id, o.text, () => send({ type: 'choose', option: o.id })))))
   if (hunt) {
@@ -163,7 +200,8 @@ function actions(v: View, revision: number) {
     const pick = () => v.disputes[dispute.selectedIndex]
     const details = el('small')
     const preview = () => {
-      details.textContent = pick().id
+      details.textContent = pick().text
+      details.title = pick().id
       byId('comparison').replaceChildren()
       path = [pick().a, pick().b]
       drawGraph(v)
@@ -175,7 +213,9 @@ function actions(v: View, revision: number) {
         button('challenge', 'Возразить', () => send({ type: 'dispute', id: pick().id }))))
       preview()
     }
-    panel.append(button('silent', 'Промолчать', () => send({ type: 'dispute', id: null })))
+    const silence = button('silent', 'Промолчать', () => send({ type: 'dispute', id: null }))
+    const controls = panel.querySelector('.line') ?? panel
+    controls.append(silence)
   }
   if (v.phase === 'end') panel.append(el('p', 'Партия завершена. Выберите предыдущий ход или начните заново.'))
 }
@@ -229,6 +269,7 @@ function drawVerdict(v: View) {
         filter.value = ''
         drawGraph(v)
         drawViews()
+        inspect('facts')
         byId('path').scrollIntoView({ block: 'center' })
       }) : '—',
     ])),
@@ -241,6 +282,21 @@ function drawVerdict(v: View) {
 
 function drawGraph(v: View) {
   const g = reveal.checked && v.revealed ? v.revealed : v.graph
+  byId('board-title').textContent = v.preview ? 'Операции пролога' : 'Граф операций'
+  byId('legend').hidden = !!v.preview
+  byId('node-count').textContent = String(g.nodes.length)
+  byId('link-count').textContent = String(g.links.length)
+  byId('counts').textContent = g.nodes.length + ' узл. · ' + g.payments.length + ' пер. · ' + g.links.length + ' связ.'
+  drawDiagram(byId('diagram'), v, g, path, id => {
+    inspect('facts')
+    filter.value = id
+    drawRecords(g)
+    filter.focus()
+  })
+  drawRecords(g)
+}
+
+function drawRecords(g: View['graph']) {
   const onPath = new Set(path)
   const search = filter.value.trim().toLowerCase()
   const visible = (...values: string[]) => values.join(' ').toLowerCase().includes(search)
@@ -255,7 +311,7 @@ function drawGraph(v: View) {
   const payments = g.payments.filter(p => visible(p.from, p.to, p.txid, p.source))
   const links = g.links.filter(l => visible(l.a, l.b, ...l.reasons.map(r => r.text + ' ' + r.rule)))
   const blocks = [
-    el('details', el('summary', 'Узлы · ' + nodes.length), ...nodes.map(n => line(node(n.id), el('small',
+    el('details', el('summary', 'Узлы · ' + nodes.length), ...nodes.map(n => line(el('code', String(g.nodes.indexOf(n) + 1).padStart(2, '0')), node(n.id), el('small',
       n.kind === 'sealed' ? (n.opened ? 'Раскрыто' : 'Закрыто') : n.kind)))),
     el('details', el('summary', 'Переводы · ' + payments.length),
       table(['Направление', 'Сумма', 'Источник'], payments.map(p => [line(node(p.from), '→', node(p.to)),
@@ -313,7 +369,7 @@ function render() {
   const { view: v, revision } = sandbox.current()
   const steps = sandbox.entries
   const { index } = sandbox
-  const { events, action } = steps[index]
+  const { events } = steps[index]
   note('')
   path = []
   reveal.disabled = !v.revealed
@@ -323,13 +379,29 @@ function render() {
   byId('digest').textContent = ''
   void checksum(v, revision)
   byId('phase').textContent = v.phase
-  byId('status').textContent = ['recorded · Сохранённая расшифровка', v.phase, v.observer, 'ход ' + index, 'ревизия ' + revision,
-    events.at(-1)?.type ?? action ?? 'старт'].join('  /  ')
+  byId('scene-name').textContent = phaseNames[v.phase]
+  jump.value = v.phase
+  for (const entry of Array.from(byId('routes').querySelectorAll('button'))) {
+    entry.setAttribute('aria-current', String(entry.value === v.phase))
+  }
+  const court = byId('charges')
+  if (!v.verdict && !court.hidden) inspect('log')
+  byId('app').querySelector<HTMLButtonElement>('[aria-controls=charges]')!.hidden = !v.verdict
+  currentScene = {}
+  for (const step of steps.slice(0, index + 1)) for (const event of step.events) {
+    if (event.type === 'chose') Object.assign(currentScene, { [event.decision]: event.option })
+    if (event.type === 'dispute') currentScene.dispute = event.result
+  }
+  byId('revision').textContent = 'rev ' + revision
+  const observer = { player: 'Игрок', investigator: 'Следствие', court: 'Суд' }[v.observer]
+  byId('status').replaceChildren('Наблюдатель · ' + observer, el('span', 'Ход ' + index))
+  byId('status').title = [v.phase, v.observer, 'recorded'].join(' · ')
   byId('position').textContent = index + ' / ' + (steps.length - 1)
   byId<HTMLButtonElement>('back').disabled = index === 0
   byId<HTMLButtonElement>('forward').disabled = index === steps.length - 1
   byId('history').replaceChildren(...steps.map((step, i) => {
-    const go = button('', i + '  ' + step.view.phase + ' · ' + (step.action ?? 'старт'), () => seek(i))
+    const go = button('', '', () => seek(i))
+    go.append(el('code', String(i).padStart(2, '0')), el('span', phaseNames[step.view.phase]), el('small', step.action ?? 'старт'))
     go.setAttribute('aria-current', String(i === index))
     return el('li', go)
   }))
@@ -339,20 +411,34 @@ function render() {
     'Эпизоды': v.progress ? pct(v.progress.linked) : '—', 'Деньги': v.progress ? pct(v.progress.traced) : '—',
     'Личность': v.progress ? pct(v.progress.named) : '—' }
   byId('metrics').replaceChildren(...Object.entries(metrics).map(([label, value]) => {
-    const m = el('div', el('small', label), el('strong', String(value)))
+    const reading = el('strong', String(value))
+    const m = el('div', el('span', label), reading)
+    if (label === 'Доверие') {
+      const meter = el('progress')
+      meter.max = 100
+      meter.value = v.trust
+      meter.setAttribute('aria-label', label)
+      m.append(meter)
+    }
+    if (label === 'Узлы' || label === 'Связи') reading.id = label === 'Узлы' ? 'node-count' : 'link-count'
     m.className = 'metric'
     return m
   }))
   byId('access').textContent = v.revealed ? 'Доступно сравнение публичного и раскрытого графа.' :
     v.verdict ? 'Ключ не передан. Показаны только открытые сведения и показания.' : 'Раскрытие недоступно до защиты.'
   byId('events').replaceChildren(...(events.length ? events.map(e => line(el('code', e.type), describe(e))) :
-    [el('p', 'Начало истории')]))
+    [line(el('code', 'start'), 'Начало истории')]))
   actions(v, revision)
   drawViews()
   drawVerdict(v)
   drawGraph(v)
-  reveal.onchange = () => { drawGraph(v); drawViews() }
-  filter.oninput = () => drawGraph(v)
+  reveal.onchange = () => {
+    path = []
+    filter.value = ''
+    drawGraph(v)
+    drawViews()
+  }
+  filter.oninput = () => drawRecords(reveal.checked && v.revealed ? v.revealed : v.graph)
 }
 
 function seek(index: number) {
@@ -365,6 +451,8 @@ async function copy(text: string) {
     await navigator.clipboard.writeText(text)
     note('Скопировано')
   } catch {
+    scenario.close()
+    if (!transfer.open) transfer.showModal()
     example.value = text
     example.select()
     note('Доступ к буферу закрыт. Скопируйте выделенный текст.')
@@ -387,10 +475,34 @@ async function start() {
   }
   byId('app').hidden = false
   byId('thresholds').textContent = 'Подозрение от ' + pct(SUSPECTED) + ' · доказано от ' + pct(PROVEN)
-  PHASES.forEach(phase => scene.add(new Option(phase, phase)))
+  byId<HTMLButtonElement>('exchange').disabled = false
+  byId('total').textContent = String(PHASES.length)
+  PHASES.forEach((phase, index) => {
+    const number = String(index + 1).padStart(2, '0')
+    scene.add(new Option(phaseNames[phase] + ' · ' + phase, phase))
+    jump.add(new Option(number + '   ' + phaseNames[phase], phase))
+    const group = groups[phase]
+    if (group) byId('routes').append(el('h3', group))
+    const route = button('', '', () => loadScene(new URLSearchParams({ scene: phase })))
+    route.value = phase
+    route.title = phase + ' · Открыть с исходными решениями'
+    route.append(el('code', number), phaseNames[phase])
+    byId('routes').append(route)
+  })
+  jump.onchange = () => loadScene(new URLSearchParams({ scene: jump.value }))
+  byId('settings').onclick = () => {
+    note('')
+    configure(sandbox.current().view.phase, currentScene)
+    scenario.showModal()
+  }
+  byId('exchange').onclick = () => {
+    note('')
+    transfer.showModal()
+  }
   scene.onchange = () => configure(PHASES[scene.selectedIndex])
   byId('go').onclick = () => loadScene(query())
-  byId('share').onclick = () => {
+  const share = () => {
+    if (!scenario.open) configure(sandbox.current().view.phase, currentScene)
     const params = query()
     try {
       linkCheck.scene(params)
@@ -399,6 +511,8 @@ async function start() {
       note('До сцены нельзя дойти с выбранными параметрами.')
     }
   }
+  byId('share').onclick = share
+  byId('scenario-link').onclick = share
   byId('reset').onclick = () => loadScene(new URLSearchParams())
   byId('back').onclick = () => seek(sandbox.index - 1)
   byId('forward').onclick = () => seek(sandbox.index + 1)
@@ -410,11 +524,12 @@ async function start() {
   byId('import').onclick = () => {
     const result = sandbox.restore(example.value)
     if (result === 'ok') {
+      transfer.close()
+      history.replaceState(null, '', location.pathname)
       render()
       note('История восстановлена')
     } else note({ version: 'Другая версия правил', dataset: 'Другой набор данных', 'invalid-save': 'Недопустимая история ходов' }[result])
   }
-  configure('prologue')
   render()
   if (location.search) loadScene(new URLSearchParams(location.search))
 }
