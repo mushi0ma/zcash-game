@@ -58,7 +58,7 @@ export async function loadData(keys?: Record<KeyKind, string>): Promise<GameData
       } catch {
         throw new Error(`Не удалось прочитать расшифровку ${kind}`)
       }
-      open[kind] = validateDisclosure(parseDataJson(result, 'disclosures'), kind, data.ledger, data.cast)
+      open[kind] = validateDisclosure(parseDataJson(result, 'disclosures'), kind, checked)
     }
   }
 

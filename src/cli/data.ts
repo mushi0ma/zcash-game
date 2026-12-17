@@ -58,7 +58,7 @@ export function loadData(): GameData {
       } catch {
         throw new Error(`Не удалось прочитать расшифровку ${kind}`)
       }
-      const disclosure = validateDisclosure(parseDataJson(result, 'disclosures'), kind, data.ledger, data.cast)
+      const disclosure = validateDisclosure(parseDataJson(result, 'disclosures'), kind, checked)
       open.set(kind, disclosure)
       return disclosure
     },

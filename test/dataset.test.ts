@@ -70,7 +70,7 @@ test('ключ просмотра не подмешивает адрес нов�
     for (const role of ['player_new', 'target1']) {
       const original = actual.saved[kind]
       const changed = { ...original, transparentAddresses: [...original.transparentAddresses, actual.cast[role].taddrs[0]] }
-      assert.throws(() => validateDisclosure(changed, kind, actual.ledger, actual.cast), { message: /^disclosures\.json: адреса/u })
+      assert.throws(() => validateDisclosure(changed, kind, actual), { message: /^disclosures\.json: адреса/u })
       assert.throws(() => parseDataset(withFile('disclosures', { ...actual.saved, [kind]: changed })), { message: /^disclosures\.json: адреса/u })
     }
   }
@@ -86,4 +86,53 @@ test('обе расшифровки охватывают реестр, а зап
     const txs = incoming.txs.map(t => t === received ? { ...t, notes: t.notes.map(n => ({ ...n, ...change })) } : t)
     assert.throws(() => parseDataset(withFile('disclosures', { full, incoming: { ...incoming, txs } })), { message: /^disclosures\.json: недопустимая записка/u })
   }
+})
+
+test('исходящая записка не открывается как входящая, даже при одновременной подмене обеих копий', () => {
+  for (const id of ['accomplice_share', 't3_sealed_1']) {
+    const saved = structuredClone(actual.saved)
+    const source = saved.full.txs.find(tx => tx.txid === actual.txids.accomplice_share)
+    const sent = source?.notes.find(n => n.direction === 'outgoing')
+    const target = saved.incoming.txs.find(tx => tx.txid === actual.txids[id])
+    const full = saved.full.txs.find(tx => tx.txid === actual.txids[id])
+    assert.ok(sent && target && full)
+    const fake = { ...sent, direction: 'incoming' as const, recipient: actual.cast.player_main.shielded }
+    target.notes.push(fake)
+    const parse = () => parseDataset(withFile('disclosures', saved))
+    assert.throws(parse, /disclosures\.json/u)
+    full.notes = [fake]
+    assert.throws(parse, /disclosures\.json/u)
+  }
+})
+
+test('записки сверяются по операции, пулу и индексу независимо от порядка данных', () => {
+  const reversed = structuredClone(actual.saved)
+  reversed.incoming.txs.reverse()
+  for (const tx of reversed.full.txs) tx.notes.reverse()
+  assert.doesNotThrow(() => parseDataset(withFile('disclosures', reversed)))
+
+  for (const field of ['value', 'memo', 'recipient', 'index', 'missing'] as const) {
+    const saved = structuredClone(actual.saved)
+    const tx = saved.incoming.txs.find(t => t.notes.length)
+    assert.ok(tx)
+    const n = tx.notes[0]
+    if (field === 'missing') tx.notes = []
+    if (field === 'value') n.value++
+    if (field === 'memo') n.memo = 'подмена'
+    if (field === 'recipient') n.recipient = actual.cast.player_new.shielded
+    if (field === 'index') n.index = n.index === 0 ? 1 : 0
+    assert.throws(() => parseDataset(withFile('disclosures', saved)), /disclosures\.json/u, field)
+    assert.throws(() => validateDisclosure(saved.incoming, 'incoming', actual), /disclosures\.json/u, field)
+  }
+})
+
+test('записка сдачи другого счёта недоступна полному ключу исходного счёта', () => {
+  const saved = structuredClone(actual.saved)
+  const step = actual.steps.find(s => s.from === 'player_new' && s.kind === 'send')
+  const change = saved.full.txs.flatMap(t => t.notes).find(n => n.direction === 'internal')
+  assert.ok(step && change)
+  const tx = saved.full.txs.find(t => t.txid === actual.txids[step.id])
+  assert.ok(tx)
+  tx.notes.push({ ...change, index: 0 })
+  assert.throws(() => parseDataset(withFile('disclosures', saved)), /disclosures\.json/u)
 })

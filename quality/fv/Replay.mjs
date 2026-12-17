@@ -107,6 +107,9 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
       const payments = current.revealed.payments.filter((payment) => payment.source === 'key')
       assert(payments.every((payment) => permitted.includes(payment.txid)))
       if (key === 'incoming') {
+        const received = visible.filter(step => step.kind === 'send' && step.to === 'player_main')
+        assert.deepEqual(permitted, received.map(step => data.txids[step.id]).sort(), 'Ожидаются только входящие шаги сценария')
+        assert.equal(payments.length, received.length)
         assert(payments.every((payment) => payment.to === 'wallet:player' && payment.from === 'tx:' + payment.txid))
       }
     }
