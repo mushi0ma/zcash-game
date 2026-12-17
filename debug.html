@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Песочница движка · zcash-game</title>
+  <link rel="stylesheet" href="./src/web/debug.css">
+</head>
+<body>
+  <header>
+    <div class="line"><h1>Песочница движка</h1><span class="badge">DEV</span><code id="build"></code></div>
+    <div id="status" role="status">Загрузка данных…</div>
+  </header>
+  <div class="notice"><span id="notice" role="alert"></span><button id="retry" hidden>Повторить загрузку</button></div>
+  <main id="app" hidden>
+    <aside>
+      <section>
+        <h2>Сценарий</h2>
+        <label>Фаза<select id="scene"></select></label>
+        <div id="choices"></div>
+        <div class="line"><button id="go" class="primary">Открыть сцену</button><button id="share">Ссылка</button></div>
+      </section>
+      <section>
+        <h2>История <small id="position"></small></h2>
+        <div class="line"><button id="back">← Назад</button><button id="forward">Вперёд →</button><button id="reset">С начала</button></div>
+        <ol id="history"></ol>
+      </section>
+      <section>
+        <h2>Обмен примером</h2>
+        <label>История ходов, JSON<textarea id="example" spellcheck="false" maxlength="65536" rows="3"></textarea></label>
+        <div class="line"><button id="export">Экспорт</button><button id="copy">Копировать</button><button id="import">Импорт</button></div>
+        <small>Изолированная партия. Запись игрока и звук отключены.</small>
+      </section>
+    </aside>
+    <article>
+      <section>
+        <div class="line"><h2 id="phase" tabindex="-1"></h2><code id="digest"></code></div>
+        <div id="metrics"></div>
+        <div id="actions"></div>
+        <div id="comparison"></div>
+      </section>
+      <section>
+        <h2>Последний ход</h2>
+        <div id="events"></div>
+        <div id="diff"></div>
+        <details><summary>Кадры View до и после</summary><div class="pair"><pre id="before"></pre><pre id="after"></pre></div></details>
+      </section>
+      <section>
+        <div class="line"><h2>Обвинения</h2><small id="thresholds"></small></div>
+        <div id="verdict"></div>
+      </section>
+      <section>
+        <div class="line"><h2>Граф</h2><label class="toggle"><input type="checkbox" id="reveal"> Показать раскрытие</label></div>
+        <p id="access"></p>
+        <div id="path"></div>
+        <label>Поиск по узлу или источнику<input type="search" id="filter" autocomplete="off" placeholder="Например, показания"></label>
+        <div id="graph"></div>
+      </section>
+    </article>
+  </main>
+  <script type="module" src="./src/web/debug.ts"></script>
+</body>
+</html>

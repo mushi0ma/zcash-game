@@ -8,6 +8,7 @@ import { createServer } from 'node:http'
 import { extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { debugActions, verifyDebug, verifyDebugRelease } from './debug.mjs'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const prefix = '/verify/nested/'
@@ -57,7 +58,7 @@ async function startServer() {
   }
 }
 
-async function withPage(browser, url, drive) {
+async function withPage(browser, url, drive, { allowLocalWebSocket = false } = {}) {
   const page = await browser.newPage({ serviceWorkers: 'block' })
   page.setDefaultTimeout(8_000)
   page.setDefaultNavigationTimeout(8_000)
@@ -70,12 +71,16 @@ async function withPage(browser, url, drive) {
     return route.abort()
   })
   await page.routeWebSocket('**/*', (socket) => {
+    if (allowLocalWebSocket && socket.url().replace(/^ws/, 'http').startsWith(url)) {
+      socket.connectToServer()
+      return
+    }
     outside++
     return socket.close()
   })
   const open = async (path) => {
     const response = await page.goto(url + path)
-    requireThat(response?.ok(), 'Страница сборки не ответила успешно.')
+    requireThat(response?.ok(), 'Страница не ответила успешно.')
   }
   const read = async (path) => {
     await open(path)
@@ -111,21 +116,25 @@ const webChecks = [
     'check.html?scene=defense&hide=separate&key=refuse',
     'check.html?scene=defense&hide=separate&key=incoming',
     'check.html?scene=account&hide=together&key=full',
-    'check.html?scene=defense&hide=together&key=full&account=move&cash=later',
+    'check.html?scene=defense&receive=fresh&dest=drop&hide=together&key=full&account=move&cash=later',
   ], async ({ read }) => {
     const refused = await read('check.html?scene=defense&hide=separate&key=refuse')
     requireThat(refused.phase === 'defense' && refused.revealed === null, 'При отказе граф раскрытия должен отсутствовать.')
     const incoming = await read('check.html?scene=defense&hide=separate&key=incoming')
     const notes = incoming.revealed?.payments.filter((payment) => payment.memo).length
     requireThat(incoming.phase === 'defense' && notes === 1, 'Ключ на входящие должен открыть ровно одну записку.')
-    const choices = 'hide=together&key=full&account=move&cash=later'
+    const choices = 'receive=fresh&dest=drop&hide=together&key=full&account=move&cash=later'
     const account = await read('check.html?scene=account&hide=together&key=full')
     requireThat(account.phase === 'account' && account.revealed === null, 'До сцены защиты раскрытие недоступно.')
     const full = await read(`check.html?scene=defense&${choices}`)
     const opened = full.revealed?.nodes.filter((node) => node.kind === 'sealed' && node.opened).length
     const sealed = full.revealed?.nodes.filter((node) => node.kind === 'sealed' && !node.opened).length
     requireThat(full.phase === 'defense' && opened > 0 && sealed > 0, 'После переноса счёта полный ключ должен открыть только часть закрытых узлов.')
-    return { refused: false, incomingNotes: notes, beforeDefense: false, afterAccountMove: { opened, sealed } }
+    const ids = JSON.parse(await readFile(join(root, 'data/txids.json'), 'utf8'))
+    const protectedTransfers = [1, 2, 3].filter(n => full.revealed.nodes.some(node =>
+      node.kind === 'sealed' && !node.opened && node.txid === ids['later_' + n + '_move_drop']))
+    requireThat(protectedTransfers.length === 3, 'Новый счёт должен оставить все три вывода закрытыми.')
+    return { refused: false, incomingNotes: notes, beforeDefense: false, afterAccountMove: { opened, sealed, hiddenTransfers: protectedTransfers.length } }
   }],
   ['V3-browser', [
     'check.html?scene=court&dispute=caught',
@@ -142,7 +151,11 @@ const webChecks = [
     requireThat(typeof output === 'string' && output.includes('scene: до сцены нельзя дойти с выбранными параметрами'), 'Ожидалось объяснение, почему вопрос о новом счёте недостижим.')
     const future = await read('check.html?scene=account&account=move')
     requireThat(typeof future === 'string' && future.includes('account: к этой сцене решение ещё не принято'), 'Ожидался отказ на решение из будущей сцены.')
-    return { unreachableRejected: true, futureChoiceRejected: true }
+    for (const query of ['scene=court&keey=probe', 'scene=court&key=full&key=probe', 'scene=prologue&dispute=caught']) {
+      const answer = await read('check.html?' + query)
+      requireThat(typeof answer === 'string' && answer.startsWith('ошибка') && !answer.includes('probe'), 'Ожидалась ошибка параметра без отражения ввода.')
+    }
+    return { unreachableRejected: true, futureChoiceRejected: true, otherInvalidQueries: 3 }
   }],
   ['V4-sound-check', ['sound.html?check'], async ({ read }) => {
     const output = await read('sound.html?check')
@@ -308,10 +321,16 @@ try {
     return { live: false, same: null, notes: result.notes, routes: result.runs, soundEditorReady: true, servedSha256: host.fingerprint() }
   }))
   if (!doctorOnly) {
+    const debug = debugActions(phases)
+    const release = ['dist', `${prefix}debug.html`]
     if (ready) {
       for (const [id, actions, verify] of webChecks) await record(id, actions, () => withPage(browser, host.url, verify))
+      await record('V5-debug-release', release, () => withPage(browser, host.url, ({ page }) => verifyDebugRelease(root, page, host.url, requireThat)))
+      await record('V5-debug', debug, () => verifyDebug({ root, browser, phases, withPage, requireThat }))
     } else {
       for (const [id, actions] of webChecks) report.checks.push({ id, actions, status: 'blocked', reason: 'Браузер или сборка не прошли запуск и диагностику.' })
+      report.checks.push({ id: 'V5-debug-release', actions: release, status: 'blocked', reason: 'Браузер или сборка не прошли запуск и диагностику.' })
+      report.checks.push({ id: 'V5-debug', actions: debug, status: 'blocked', reason: 'Браузер или сборка не прошли запуск и диагностику.' })
     }
     await record('V1-cli', ['WALLETS_DIR=/dev/null', 'pnpm play', cliHunt], checkHunt)
     await record('V1-cli-incomplete', ['WALLETS_DIR=/dev/null', 'pnpm play', [1]], checkIncompleteCli)

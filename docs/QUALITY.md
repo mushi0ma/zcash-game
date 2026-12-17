@@ -15,3 +15,16 @@
 Для Codex и Cursor в репозитории есть единый источник инструкций. Прочитайте [проверку игры](../.cursor/skills/verify-zcash-game/SKILL.md) при изменении пользовательского пути и [формальную проверку](../.cursor/skills/verify-zcash-game-fv/SKILL.md) при изменении состояний или правил. Поддерживайте карту и соответствие модели через pstack maintain-verification-skill и maintain-formal-verification-skill. Ошибку продукта воспроизводите отдельным тестом. При изменении обещания укажите решение команды и пересмотрите критерий вместе с моделью.
 
 Новые правила, веса улик и тексты согласуются с командой. Результат проверки прилагается к PR. Слияние выполняет владелец.
+
+## Строка состояния Codex CLI
+
+Опциональная установка для одной машины требует Python 3.11 или новее. Из корня проекта скопируйте проверенную версию в отдельный каталог, чтобы смена ветки не меняла код подключённого провайдера.
+
+```sh
+pnpm statusline
+install -D -m 700 quality/statusline/statusline.py "$HOME/.codex/statuslines/zcash-game/statusline.py"
+codex mcp add zcash-game-statusline -- python3 -u "$HOME/.codex/statuslines/zcash-game/statusline.py"
+codex features enable tui_extensions_statusline
+```
+
+В новом Codex CLI откройте `/statusline` → Choose a status line provider → «Проверки zcash-game». Провайдер проверяет SHA и отпечаток файлов последнего локального `pnpm check`. После коммита или изменения файлов результат устаревает. Пара чисел у модели означает количество состояний и переходов. Вне проекта провайдер возвращает пустую строку. Для возврата к обычной строке выберите Default status line, затем удалите сервер через `codex mcp remove zcash-game-statusline`.

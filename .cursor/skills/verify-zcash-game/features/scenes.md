@@ -21,7 +21,7 @@
 | `check.html?scene=defense&hide=separate&key=refuse` | `revealed=null` |
 | `check.html?scene=defense&hide=separate&key=incoming` | В раскрытых платежах ровно одна записка |
 | `check.html?scene=account&hide=together&key=full` | `revealed=null` до защиты |
-| `check.html?scene=defense&hide=together&key=full&account=move&cash=later` | В раскрытом графе есть открытые и оставшиеся закрытыми узлы |
+| `check.html?scene=defense&receive=fresh&dest=drop&hide=together&key=full&account=move&cash=later` | В графе есть раскрытые узлы. Все три вывода нового счёта в later остаются закрытыми |
 | `check.html?scene=court&dispute=caught` | `verdict.caught=true`, список возможных возражений пуст |
 | `check.html?scene=end&receive=fresh&dest=drop&hide=separate&key=refuse&cash=later` | 3 года, `ending=closed`, `money.kept=217000` zatoshi |
 | `check.html?scene=account&key=refuse` | Сообщение «до сцены нельзя дойти с выбранными параметрами» |
@@ -31,3 +31,5 @@
 
 - Сцена дополняет неуказанные решения допустимыми ответами. Для сравнения веток фиксируй интересующие решения в URL.
 - CLI показывает остаток в TAZ с точностью до восьми знаков. В JSON финала остаток указан в zatoshi.
+
+Для V4 проверьте также неизвестное поле, повтор ключа и спор в прологе. Ошибка не должна отражать введённое значение.

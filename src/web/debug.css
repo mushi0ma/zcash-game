@@ -1,0 +1,76 @@
+:root { color-scheme: dark; --bg: #10151c; --card: #18212b; --line: #354251; --muted: #acbdcb; --mint: #78e2c1; font: 15px/1.5 system-ui,sans-serif; color: #edf4f8; background: var(--bg) }
+* { box-sizing: border-box; min-width: 0 }
+[hidden] { display: none!important }
+body { max-width: 1460px; margin: auto; padding: 0 2vw 3rem; overflow-wrap: anywhere }
+header { padding: 20px 0 14px; border-bottom: 1px solid var(--line) }
+h1,h2,h3,p { margin: 0 }
+h1 { font-size: 1.45rem; letter-spacing: -.03em }
+h2 { font-size: 1.1rem }
+h3 { font-size: 1rem }
+h2 small { font-size: .85rem }
+main { display: grid; grid-template-columns: minmax(290px, 26%) 1fr; gap: 16px; align-items: start }
+aside,article,section,#actions,#graph,#choices { display: grid; gap: 12px }
+aside,article { align-content: start }
+section { padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--card) }
+code,pre,#phase,#status,.metric strong { font: 500 .91rem/1.6 ui-monospace,monospace }
+#phase { font-size: 1.4rem; color: var(--mint); font-weight: 700 }
+#digest,#build { margin-left: auto; color: var(--muted) }
+#status { margin-top: 8px; color: var(--mint) }
+#choices:empty,#comparison:empty,#actions:empty,#path:empty,.notice:has(#notice:empty) { display: none }
+.notice { margin-top: 10px; color: #ffce83 }
+main { margin-top: 16px }
+small,.sub,p,label,dt { color: var(--muted); font-size: .88rem }
+label { display: grid; gap: 4px; flex: 1 1 125px }
+label.toggle { display: flex; align-items: center; justify-content: end; flex-basis: auto }
+button,select,textarea,input { font: inherit; background: #101820; color: inherit; padding: 8px 10px; border: 1px solid #4e6275; border-radius: 7px; max-width: 100% }
+select,textarea,input:not([type=checkbox]) { width: 100%; color: #f3f5f9 }
+textarea { font: 13px/1.45 monospace; resize: vertical }
+button,summary { font-weight: 550; cursor: pointer }
+button { background: #243243; font-size: .91rem }
+button:hover:not(:disabled),button[aria-current=true] { background: #304856; border-color: var(--mint) }
+button.primary { background: var(--mint); color: #0e2323; border-color: transparent }
+button.primary:hover:not(:disabled) { background: #a8efd9 }
+button:disabled,select:disabled { opacity: .55; cursor: default }
+:focus-visible { outline: 3px solid #ffcd72; outline-offset: 3px }
+.line,.pair,#metrics { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
+.pair { align-items: stretch }
+.pair>* { flex: 1 1 235px }
+#history { display: grid; gap: 4px; list-style: none; margin: 0; padding: 0; max-height: 270px; overflow: auto }
+#history button { text-align: left; width: 100%; font: 13px/1.4 monospace }
+#history button[aria-current=false] { background: transparent; border-color: transparent; color: var(--muted) }
+.badge { padding: 2px 8px; border-radius: 5px; font: 600 .78rem/1.6 monospace; color: var(--mint); background: #193c38 }
+.metric,.outcome,pre { background: #101820; border: 1px solid #273645; border-radius: 7px; padding: 10px 12px }
+.metric { flex: 1 1 95px; display: grid }
+.metric strong { font-size: 1.08rem }
+#events,#diff,#verdict,#comparison { display: grid; gap: 7px }
+#diff { font-size: .9rem; color: var(--muted) }
+#path,.active { color: #ffcf7c }
+#path { font: 13px/1.6 monospace }
+pre { margin: 8px 0 0; max-height: 430px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px }
+summary { color: var(--mint); font-size: .9rem }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .9rem }
+th,td { padding: 9px 6px; vertical-align: top; text-align: left; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums }
+th { font-weight: 500; color: var(--muted) }
+td button { padding: 4px 7px }
+td code { font-size: .79rem }
+td:first-child { width: 32% }
+#graph table th:nth-child(2) { width: 19% }
+@media(max-width:800px) {
+main { display: flex; flex-direction: column }
+aside,article { width: 100% }
+body { padding: 0 12px 2rem }
+section { padding: 14px }
+#history { max-height: 130px }
+#choices { grid-template-columns: repeat(auto-fit,minmax(120px,1fr)) }
+#digest,#build { margin-left: 0 }
+table,td button { font-size: .8rem }
+td,th { padding: 7px 3px }
+}
+@media(max-width:800px) {
+aside,article { display: contents }
+main section { width: 100% }
+aside section:nth-child(2) { order: 2 }
+aside section:last-child { order: 3 }
+article section:first-child { order: 1 }
+article section:not(:first-child) { order: 4 }
+}

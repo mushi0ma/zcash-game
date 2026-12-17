@@ -32,6 +32,7 @@ function save() {
 const base = process.env.BASE_SHA
 const commands = {
   lint: ['lint', ...(base ? ['--base', base] : [])],
+  statusline: ['statusline'],
   test: ['test', '--test-reporter=tap'],
   build: ['build'],
   fv: ['fv'],

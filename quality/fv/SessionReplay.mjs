@@ -13,6 +13,7 @@ export async function loadSession(root) {
 export function checkRoundTrips({ Session, act, newGame, view, data }, representatives) {
   for (const [model, actions] of representatives) {
     const original = new Session(data)
+    const history = []
     let state = newGame()
     let revision = original.current().revision
     for (const action of actions) {
@@ -21,6 +22,9 @@ export function checkRoundTrips({ Session, act, newGame, view, data }, represent
       assert.equal(turn.accepted, true, model)
       assert.equal(turn.revision, revision + 1, model)
       assert.deepEqual(turn.events, expected.events, model)
+      if (!expected.events.some(e => e.type === 'link' && !e.proven)) {
+        history.push({ action: action.type, events: expected.events, view: view(expected.state, data), checkpoint: original.export() })
+      }
       state = expected.state
       revision = turn.revision
     }
@@ -33,6 +37,7 @@ export function checkRoundTrips({ Session, act, newGame, view, data }, represent
     const imported = restored.restore(saved)
     assert.deepEqual(imported, { accepted: true, revision: 1, view: expected, events: [] }, model)
     assert.deepEqual(restored.current(), { revision: 1, view: expected }, model)
+    assert.deepEqual([...restored.history()], history, model)
     assert.equal(restored.export(), saved, model)
   }
 }
