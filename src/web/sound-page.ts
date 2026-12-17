@@ -137,14 +137,24 @@ function page() {
     )
   }
 
-  function edited() {
-    const changes = Object.fromEntries(all.filter((p) => changed(p) && !('file' in get(p))).map((p) => [`${p.kind}.${p.id}`, get(p)]))
+  // В банке для прослушивания временный файл может замещать сохранённый рецепт.
+  const changes = Object.fromEntries(all.filter(changed).map((p) => [`${p.kind}.${p.id}`, get(p)]))
+  function saveEdit() {
+    const key = `${now.kind}.${now.id}`
+    const value = get(now)
+    if (!changed(now)) delete changes[key]
+    else if ('file' in value) return
+    else changes[key] = value
     try {
       localStorage.setItem(STORE, JSON.stringify(changes))
       storageStatus.textContent = ''
     } catch {
       storageStatus.textContent = 'Не удалось сохранить настройки звука. Изменения действуют до закрытия страницы.'
     }
+  }
+
+  function edited() {
+    saveEdit()
     if (now.kind === 'ambience' && humOn === now.id) {
       sound.ambience(null)
       sound.ambience(humOn)
@@ -291,7 +301,7 @@ function page() {
     tools()
     const body: Node[] = []
     if ('file' in s) {
-      body.push(el('p', {}, `Сейчас звучит файл ${names.get(s.file) ?? s.file}. Чтобы он остался в игре, положите его в public/sounds и пропишите в src/sound/sounds.ts.`),
+      body.push(el('p', {}, `Сейчас звучит файл ${names.get(s.file) ?? s.file}. Файл и его громкость действуют до обновления страницы. Сохранённые слои остаются в браузере.`),
         el('div', { className: 'grid' }, slider('Громкость файла', s.gain ?? 1, [0, 1], '%', (v) => (s.gain = v))))
     } else {
       const layers: (Layer | HumLayer)[] = 'hum' in s ? s.hum : s.layers

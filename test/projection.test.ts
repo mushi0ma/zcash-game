@@ -58,6 +58,25 @@ test('одинаковая подпись двух улик сохраняет �
   assert.deepEqual(years, [9, 7])
 })
 
+test('разбор сравнивает сроки без возражения даже после успешной защиты', () => {
+  const state = sceneAt('defense', data, { receive: 'same', dest: 'exchange', hide: 'together', key: 'incoming', cash: 'now' })
+  const defense = view(state, data)
+  assert.equal(defense.yearsWithoutDispute, null)
+  const finish = (id: string | null) => {
+    const court = act(state, { type: 'dispute', id }, data).state
+    assert.equal(projectScene(view(court, data)).yearsWithoutDispute, null)
+    return view(act(court, { type: 'continue' }, data).state, data)
+  }
+  const argued = finish(defense.disputes[0].id)
+  const silent = finish(null)
+  assert.equal(argued.verdict?.years, 4)
+  assert.equal(silent.verdict?.years, 8)
+  assert.equal(argued.yearsWithoutDispute, silent.verdict?.years)
+  assert.deepEqual(argued.lessons, silent.lessons)
+  assert.equal(argued.lessons[0].yearsSaved, 4)
+  for (const reveal of [false, true]) assert.equal(projectScene(argued, reveal).yearsWithoutDispute, 8)
+})
+
 test('скрытое время не вызывает ранний звуковой или визуальный сигнал', () => {
   const next = act(sceneAt('receive', data), { type: 'choose', option: 'same' }, data)
   assert.equal(view(next.state, data).time, null)

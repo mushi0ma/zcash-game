@@ -32,6 +32,9 @@ Spec == Init /\ [][Next]_vars
 TypeOK == /\ revision \in 0..RevisionLimit
           /\ history \in Histories
           /\ revision = 0 => history = 0
+\* Чистое ожидание допускается [Next]_vars. У ответа без записи должен быть отдельный переход.
+NoChangeReady == (CanPublish /\ history > 0) =>
+    ENABLED (NoChange /\ revision' = revision + 1 /\ UNCHANGED history)
 AcceptedAdvancesRevision ==
     [][(Play \/ NoChange \/ ResetSession \/ ImportHistory) => revision' = revision + 1]_vars
 RejectedKeepsSnapshot ==

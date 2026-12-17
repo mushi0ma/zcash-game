@@ -227,8 +227,13 @@ function flows(s: GameState, d: GameData) {
 export interface Lesson {
   /** Одно решение или связка, если по отдельности они ничего не меняют. */
   decisions: { id: DecisionId; chosen: string }[]
-  /** До скольких лет меньше дали бы другие ответы, если дальше играть удачно. */
+  /** На сколько лет можно сократить срок относительно yearsWithoutDispute. */
   yearsSaved: number
+}
+
+interface LessonSummary {
+  yearsWithoutDispute: number
+  lessons: Lesson[]
 }
 
 /**
@@ -236,21 +241,21 @@ export interface Lesson {
  * и берём те, что легче и отличаются наименьшим числом решений. Защиту не учитываем:
  * в другом прохождении были бы другие улики.
  */
-export function lessons(s: GameState, d: GameData): Lesson[] {
+export function lessonSummary(s: GameState, d: GameData): LessonSummary {
   // Перебор занимает больше кадра, а экран может спрашивать view() часто.
-  const done = known.get(d) ?? new Map<string, Lesson[]>()
+  const done = known.get(d) ?? new Map<string, LessonSummary>()
   known.set(d, done)
   const key = JSON.stringify([s.choices, s.wrong])
   if (!done.has(key)) done.set(key, findLessons({ ...s, dispute: null }, d))
   return done.get(key)!
 }
-const known = new WeakMap<GameData, Map<string, Lesson[]>>()
+const known = new WeakMap<GameData, Map<string, LessonSummary>>()
 
-function findLessons(s: GameState, d: GameData): Lesson[] {
-  const actual = judge(s, d).years
+function findLessons(s: GameState, d: GameData): LessonSummary {
+  const yearsWithoutDispute = judge(s, d).years
   const found = new Map<string, Lesson>()
   for (const choices of complete({})) {
-    const yearsSaved = actual - judge({ ...s, choices }, d).years
+    const yearsSaved = yearsWithoutDispute - judge({ ...s, choices }, d).years
     // Вопрос, который в другом прохождении не задали, это следствие, а не отдельное решение.
     const decisions = (Object.entries(s.choices) as [DecisionId, string][])
       .filter(([id, o]) => choices[id] !== undefined && choices[id] !== o)
@@ -260,7 +265,7 @@ function findLessons(s: GameState, d: GameData): Lesson[] {
   }
   const least = Math.min(...[...found.values()].map((l) => l.decisions.length))
   const top = [...found.values()].filter((l) => l.decisions.length === least).sort((a, b) => b.yearsSaved - a.yearsSaved)
-  return least > 1 ? top.slice(0, 1) : top
+  return { yearsWithoutDispute, lessons: least > 1 ? top.slice(0, 1) : top }
 }
 
 /** Все способы ответить на вопросы, которые при этих ответах ещё открыты. */

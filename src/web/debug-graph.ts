@@ -1,8 +1,8 @@
-import type { View } from '../game/engine.ts'
+import type { SceneView } from '../game/engine.ts'
 
 const svg = (tag: 'svg' | 'use' | 'path') => document.createElementNS('http://www.w3.org/2000/svg', tag)
 
-export function drawDiagram(root: HTMLElement, view: View, graph: View['graph'], path: string[], inspect: (id: string) => void) {
+export function drawDiagram(root: HTMLElement, view: SceneView, path: [string, string][], inspect: (id: string) => void) {
   root.replaceChildren()
   if (view.preview) {
     for (const op of view.preview.operations) {
@@ -21,7 +21,8 @@ export function drawDiagram(root: HTMLElement, view: View, graph: View['graph'],
     return
   }
 
-  const { nodes, payments, links } = graph
+  const { nodes, payments, links } = view.graph
+  const marked = new Set(path.flat())
   const edges = svg('svg')
   edges.setAttribute('aria-hidden', 'true')
   edges.classList.add('edges')
@@ -39,13 +40,14 @@ export function drawDiagram(root: HTMLElement, view: View, graph: View['graph'],
     positions.set(node.id, { x, y })
     const choice = document.createElement('button')
     choice.className = 'vertex ' + node.kind
-    choice.classList.toggle('marked', path.includes(node.id))
+    choice.classList.toggle('marked', marked.has(node.id))
     choice.style.left = x / 6 + '%'
     choice.style.top = y / 3 + '%'
     const kind = node.kind === 'sealed' ? node.opened ? 'Раскрыто' : 'Закрыто' : { address: 'Адрес', wallet: 'Счёт', person: 'Лицо' }[node.kind]
-    choice.title = kind + ' · ' + node.id
+    const label = node.kind === 'address' ? view.hunt?.labels.addresses[node.address] : undefined
+    choice.title = (label ? label + ' · ' : '') + kind + ' · ' + node.id
     choice.setAttribute('aria-label', 'Показать в графе · ' + choice.title)
-    choice.textContent = String(i + 1).padStart(2, '0')
+    choice.textContent = label ?? String(i + 1).padStart(2, '0')
     if (nodes.length < 8) {
       const caption = document.createElement('span')
       caption.textContent = kind + ' · ' + node.id.slice(-5)
@@ -69,7 +71,7 @@ export function drawDiagram(root: HTMLElement, view: View, graph: View['graph'],
     stroke.setAttribute('d', 'M' + a.x + ' ' + a.y + ' Q' + x + ' ' + y + ' ' + b.x + ' ' + b.y)
     stroke.setAttribute('vector-effect', 'non-scaling-stroke')
     if (inference) stroke.classList.add('inference')
-    if (path.some((id, i) => (id === from && path[i + 1] === to) || (id === to && path[i + 1] === from))) stroke.classList.add('marked')
+    if (path.some(([a, b]) => (a === from && b === to) || (inference && a === to && b === from))) stroke.classList.add('marked')
     edges.append(stroke)
   }
   for (const p of payments) edge(p.from, p.to, false)

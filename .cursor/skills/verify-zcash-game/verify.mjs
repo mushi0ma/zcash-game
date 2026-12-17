@@ -183,9 +183,9 @@ const webChecks = [
       [`Измерено сигналов ${signals} из 21.`, ...output.bad.slice(0, 3)].join(' '))
     return { ok: true, signals }
   }],
-  ['V4-sound-editor', ['sound.html', 'Скопировать все изменения', 'Смена сцены', 'Добавить слой', 'Перезагрузка', 'Вернуть как было', 'Фон охоты', 'Остановить'], async ({ page, open }) => {
+  ['V4-sound-editor', ['sound.html', 'Скопировать все изменения', 'Смена сцены', 'Добавить слой', 'Перезагрузка', 'Подставить WAV', 'Изменить другой звук', 'Перезагрузка', 'Вернуть как было', 'Фон охоты', 'Остановить'], async ({ page, open }) => {
     const button = (name) => page.getByRole('button', { name, exact: true })
-    const toStorage = () => page.evaluate(() => Object.hasOwn(JSON.parse(localStorage.getItem('sound-edits') ?? '{}'), 'effects.phase'))
+    const storedPhase = () => page.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('sound-edits') ?? '{}')['effects.phase']))
     await open('sound.html')
     const copy = button('Скопировать все изменения')
     await copy.click()
@@ -195,16 +195,29 @@ const webChecks = [
     await page.getByRole('img', { name: /^Форма звука:/ }).waitFor()
     await button('Добавить слой').click()
     const added = (await page.getByText('Слой 2', { exact: true }).count()) === 1
-    requireThat(added && await toStorage(), 'Добавленный слой должен отображаться и сохраняться.')
+    const recipe = await storedPhase()
+    requireThat(added && recipe, 'Добавленный слой должен отображаться и сохраняться.')
     await page.reload()
     await button('Смена сцены изменён').click()
     requireThat(await page.getByText('Слой 2', { exact: true }).count() === 1, 'Добавленный слой должен пережить перезагрузку.')
+    // Синтетический WAV, моно, восемь отсчётов.
+    const wav = Buffer.from('UklGRiwAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQgAAACAkJyQgHBkcA==', 'base64')
+    await page.getByLabel('Подставить файл').setInputFiles({ name: 'preview.wav', mimeType: 'audio/wav', buffer: wav })
+    await page.getByText(/Сейчас звучит файл preview[.]wav/).waitFor()
+    await page.locator('label').filter({ hasText: 'Громкость файла' }).getByRole('slider').press('ArrowLeft')
+    requireThat(await storedPhase() === recipe, 'Временный WAV заменил сохранённый рецепт.')
+    await button('Нажатие кнопки').click()
+    await button('Добавить слой').click()
+    await page.reload()
+    await button('Смена сцены изменён').click()
+    requireThat(await storedPhase() === recipe && await page.getByText('Слой 2', { exact: true }).count() === 1,
+      'После подстановки WAV и правки другого звука должен восстановиться прежний рецепт.')
     await button('Вернуть как было').click()
-    requireThat(!await toStorage() && await page.getByText('Слой 2', { exact: true }).count() === 0, 'Сброс должен удалить добавленный слой и сохранённую правку.')
+    requireThat(!await storedPhase() && await page.getByText('Слой 2', { exact: true }).count() === 0, 'Сброс должен удалить добавленный слой и сохранённую правку.')
     await button('Фон охоты').click()
     await button('Остановить').click()
     await button('Послушать').waitFor()
-    return { copyStatus: true, edited: true, persisted: true, reset: true, backgroundStopped: true }
+    return { copyStatus: true, edited: true, persisted: true, temporaryWav: true, reset: true, backgroundStopped: true }
   }],
   ...[
     { id: 'V4-corrupt-storage', raw: '{' },
@@ -301,7 +314,15 @@ async function checkEnding({ id, options, years, ending }) {
   requireThat(verdicts.length === 2 && verdicts.every((verdict) => verdict === `${years}. ${ending}`), 'Приговор должен совпасть с ожидаемым в суде и финале.')
   requireThat((stdout.match(/^Ключ показал, что это ложь\.$/gm)?.length ?? 0) === Number(id === 'caught'), 'CLI должен показать ответ на возражение ровно в нужном проходе.')
   requireThat((stdout.match(/^Верно\.$/gm)?.length ?? 0) === 2 && /^   \?\?\?\? без связей: 2$/m.test(stdout), 'Ожидались два верных письма и закрытые узлы.')
-  if (id === 'closed') requireThat((stdout.match(/осталось у игрока 0\.00217 TAZ(?:\n|$)/g)?.length ?? 0) === 3, 'CLI должен сохранить точный остаток 0.00217 TAZ.')
+  if (id === 'closed') {
+    requireThat((stdout.match(/осталось у игрока 0\.00217 TAZ(?:\n|$)/g)?.length ?? 0) === 3, 'CLI должен сохранить точный остаток 0.00217 TAZ.')
+    requireThat(stdout.includes('Без возражения при тех же письмах и решениях — 3 г.')
+      && stdout.includes('С этими письмами другие решения не сократили бы этот срок.'), 'Финал должен объяснить отсутствие более короткого срока.')
+  }
+  if (id === 'pair-second') {
+    requireThat(stdout.includes('Без возражения при тех же письмах и решениях — 9 г.')
+      && stdout.includes('«Всё сразу» мог сократить срок без возражения до 3 г.'), 'Разбор должен считать от 9 лет без возражения, а не от приговора в 7 лет.')
+  }
   const pair = id.startsWith('pair-')
   if (pair) {
     const labels = [...stdout.matchAll(/^  [23]\. Спрятано и выведено почти одинаково \((.+ ~ .+)\)$/gm)]
