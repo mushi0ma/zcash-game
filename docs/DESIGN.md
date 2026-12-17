@@ -171,6 +171,14 @@ class Engine {
   +newGame() GameState
   +act(state, action, data) Result
   +view(state, data) View
+  +projectScene(view, reveal) SceneView
+}
+class SceneView {
+  Phase phase
+  string mode
+  boolean canReveal
+  Graph graph
+  VisibleDispute[] disputes
 }
 class GameData {
   string dataset
@@ -185,6 +193,8 @@ class View {
   Observer observer
   Hunt hunt
   Decision decision
+  string account
+  boolean canContinue
   Progress progress
   Dispute[] disputes
   Lesson[] lessons
@@ -203,6 +213,7 @@ class Verdict {
   Money money
   EndingId ending
   number years
+  string disputeResult
   boolean caught
 }
 class Replay {
@@ -215,6 +226,8 @@ Session ..> Replay : сохраняет
 Session ..> Engine : вызывает
 Engine ..> GameData : читает
 Engine ..> View : строит
+View ..> SceneView : проекция
+SceneView *-- "1" Graph : выбранная доска
 Engine ..> Court : запрашивает
 View *-- "1..2" Graph : обычный и раскрытый
 View *-- "0..1" Verdict : от защиты
