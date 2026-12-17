@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isMainThread, parentPort, workerData } from 'node:worker_threads'
 
-const gameFields = ['phase', 'misses', 'hide', 'key', 'account', 'cash', 'access', 'replies', 'preview']
+const gameFields = ['phase', 'misses', 'hide', 'key', 'account', 'cash', 'access', 'replies', 'preview', 'advance']
 const encode = (fields, record) => fields.map((field) => record[field] ?? '-').join('|')
 export const edge = (from, to, label) => label ? from + ' → ' + label + ' → ' + to : from + ' → ' + to
 
@@ -42,7 +42,8 @@ export function gameSnapshot(state, current) {
   return encode(gameFields, {
     ...state.choices,
     account: current.account,
-    phase: state.phase,
+    phase: current.phase,
+    advance: Number(current.canContinue),
     misses: current.hunt?.tried.length ?? 0,
     access: current.revealed ? state.choices.key : '-',
     replies: ['court', 'end'].includes(state.phase) ? 1 : 0,
@@ -64,6 +65,19 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
     const trial = ['defense', 'court', 'end'].includes(state.phase)
     const hasKey = key === 'full' || key === 'incoming'
     const model = gameSnapshot(state, current)
+    assert.equal(current.phase, state.phase, 'Фаза кадра: ' + model)
+    const watch = ['prologue', 'hunt:target3', 'court'].includes(state.phase)
+    const board = ['hunt:target1', 'hunt:target2'].includes(state.phase)
+    const player = board || ['prologue', 'receive', 'hunt:target3'].includes(state.phase)
+    assert.equal(current.observer, trial ? 'court' : player ? 'player' : 'investigator', model)
+    assert.equal(current.canContinue, watch, 'ContinueGate: ' + model)
+    assert.equal(Boolean(current.hunt), board, model)
+    assert.equal(current.time === null, player, model)
+    assert.equal(current.progress === null, player, model)
+    const decision = !trial && !watch && !board
+    assert.equal(current.decision?.id ?? null, decision ? state.phase : null, model)
+    if (decision) assert(current.decision.options.length > 0, model)
+    assert.equal(current.disputes.length > 0, state.phase === 'defense', model)
     seen.add(model)
     if (!representatives.has(model)) representatives.set(model, actions)
 
@@ -107,6 +121,9 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
       const payments = current.revealed.payments.filter((payment) => payment.source === 'key')
       assert(payments.every((payment) => permitted.includes(payment.txid)))
       if (key === 'incoming') {
+        const received = visible.filter(step => step.kind === 'send' && step.to === 'player_main')
+        assert.deepEqual(permitted, received.map(step => data.txids[step.id]).sort(), 'Ожидаются только входящие шаги сценария')
+        assert.equal(payments.length, received.length)
         assert(payments.every((payment) => payment.to === 'wallet:player' && payment.from === 'tx:' + payment.txid))
       }
     }
@@ -119,6 +136,12 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
     assert.equal(JSON.stringify(from.state), before)
     const to = observe(result.state, [...from.actions, action])
     const transition = edge(from.model, to.model)
+    const changed = from.view.phase !== to.view.phase
+    assert.deepEqual(result.events.filter(e => e.type === 'phase'),
+      changed ? [{ type: 'phase', phase: to.view.phase }] : [], transition)
+    const start = from.view.time, end = to.view.time
+    assert.deepEqual(result.events.filter(e => e.type === 'time'),
+      start !== null && end !== null && start !== end ? [{ type: 'time', from: start, to: end }] : [], transition)
     assert(edges.has(transition), 'TLC: ' + transition)
     actual.add(transition)
     return { ...to, events: result.events }

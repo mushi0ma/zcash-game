@@ -128,7 +128,9 @@ function revealedTx(value: unknown): value is Disclosure['txs'][number] {
   return record(value) && txid(value.txid) && arrayOf(value.notes, note)
 }
 
-export function validateDisclosure(value: unknown, kind: KeyKind, ledger: readonly PublicTx[], cast: Cast): Disclosure {
+type World = Omit<Dataset, 'saved'>
+
+function readDisclosure(value: unknown, kind: KeyKind, { ledger, cast, steps, txids }: World): Disclosure {
   if (!record(value) || !arrayOf(value.transparentAddresses, transparent) || !arrayOf(value.txs, revealedTx)) {
     bad('disclosures', `неверный формат расшифровки ${kind}`)
   }
@@ -150,7 +152,57 @@ export function validateDisclosure(value: unknown, kind: KeyKind, ledger: readon
       bad('disclosures', `недопустимая записка в расшифровке ${kind}`)
     }
   }
+  const notesById = new Map(txs.map(tx => [tx.txid, tx.notes]))
+  for (const step of steps) {
+    if (step.hidden) continue
+    const notes = notesById.get(txids[step.id]) ?? []
+    const sent = step.kind === 'send' && step.from === 'player_main'
+    const shieldedHere = step.kind === 'shield' && step.from.split('+').every(a => a.startsWith('player_main:t'))
+    // В зафиксированном сценарии полный ключ открывает каждую такую операцию, включая выводы со сдачей.
+    if (kind === 'full' && (sent || shieldedHere) && !notes.length) {
+      bad('disclosures', 'пропущена операция исходного счёта')
+    }
+    if (notes.some(n => n.direction === 'internal') && !sent && !shieldedHere) {
+      bad('disclosures', 'сдача не относится к исходному счёту')
+    }
+    const transfer = notes.filter(n => n.direction !== 'internal')
+    const received = step.kind === 'send' && step.to === 'player_main'
+    const outgoing = kind === 'full' && sent && step.to && !step.to.includes(':')
+    if (!received && !outgoing) {
+      if (transfer.length) bad('disclosures', 'записка не относится к переводу счёта')
+      continue
+    }
+    const note = transfer[0]
+    if (transfer.length !== 1 || !step.to || note.direction !== (received ? 'incoming' : 'outgoing') ||
+        note.value !== zatoshi(step.taz) || note.recipient !== cast[step.to].shielded || note.memo !== (step.memo ?? null)) {
+      bad('disclosures', 'содержание записки не совпадает с переводом')
+    }
+  }
   return { transparentAddresses, txs }
+}
+
+function checkIncoming(full: Disclosure, incoming: Disclosure) {
+  if (incoming.transparentAddresses.some(address => !full.transparentAddresses.includes(address))) {
+    bad('disclosures', 'адреса полного ключа и ключа на входящие не согласованы')
+  }
+  // Сумма, получатель и memo уже сверены с тем же шагом сценария.
+  const received = (d: Disclosure) => new Set(d.txs.flatMap(tx =>
+    tx.notes.filter(n => n.direction === 'incoming').map(n => [tx.txid, n.pool, n.index].join('/'))))
+  const expected = received(full)
+  const actual = received(incoming)
+  if (expected.size !== actual.size || [...actual].some(key => !expected.has(key))) {
+    bad('disclosures', 'входящие записки двух расшифровок не согласованы')
+  }
+}
+
+/** Порядок связей участвует в нумерации возражений v2. Эталон уже проверен при загрузке. */
+export function validateDisclosure(value: unknown, kind: KeyKind, data: Dataset): Disclosure {
+  const result = readDisclosure(value, kind, data)
+  const fields = ['transparentAddresses', 'txs', 'txid', 'notes', 'pool', 'index', 'direction', 'value', 'recipient', 'memo']
+  if (JSON.stringify(result, fields) !== JSON.stringify(data.saved[kind], fields)) {
+    bad('disclosures', `результат WASM для ${kind} расходится с версией данных`)
+  }
+  return result
 }
 
 export function parseDataset(files: readonly unknown[]): Dataset {
@@ -183,12 +235,11 @@ export function parseDataset(files: readonly unknown[]): Dataset {
     bad('ledger', 'в прологе нужны две разные закрытые транзакции')
   }
   if (!record(saved)) bad('disclosures', 'нет сохранённых расшифровок')
-  const full = validateDisclosure(saved.full, 'full', ledger, cast)
-  const incoming = validateDisclosure(saved.incoming, 'incoming', ledger, cast)
-  if (incoming.transparentAddresses.some(address => !full.transparentAddresses.includes(address))) {
-    bad('disclosures', 'адреса полного ключа и ключа на входящие не согласованы')
-  }
-  return { steps, txids, ledger, cast, saved: { full, incoming } }
+  const data = { steps, txids, ledger, cast }
+  const full = readDisclosure(saved.full, 'full', data)
+  const incoming = readDisclosure(saved.incoming, 'incoming', data)
+  checkIncoming(full, incoming)
+  return { ...data, saved: { full, incoming } }
 }
 
 function isTxids(value: unknown): value is Record<string, string> {

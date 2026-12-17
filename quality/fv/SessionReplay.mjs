@@ -6,11 +6,11 @@ import { edge, gameSnapshot, loadRecordedData } from './Replay.mjs'
 export async function loadSession(root) {
   const data = await loadRecordedData(root)
   const { Session, addresses } = await import(pathToFileURL(join(root, 'src/game/session.ts')))
-  const { act, newGame, view } = await import(pathToFileURL(join(root, 'src/game/engine.ts')))
-  return { Session, addresses, act, newGame, view, data }
+  const { act, newGame, view, projectScene } = await import(pathToFileURL(join(root, 'src/game/engine.ts')))
+  return { Session, addresses, act, newGame, view, projectScene, data }
 }
 
-export function checkRoundTrips({ Session, act, newGame, view, data }, representatives) {
+export function checkRoundTrips({ Session, act, newGame, view, projectScene, data }, representatives) {
   for (const [model, actions] of representatives) {
     const original = new Session(data)
     const history = []
@@ -38,6 +38,13 @@ export function checkRoundTrips({ Session, act, newGame, view, data }, represent
     const restored = new Session(data)
     const imported = restored.restore(saved)
     assert.deepEqual(imported, { accepted: true, revision: 1, view: expected, events: [] }, model)
+    for (const reveal of [false, true, false]) {
+      const scene = projectScene(imported.view, reveal)
+      assert.deepEqual(scene, projectScene(expected, reveal), model)
+      assert.equal('revealed' in scene, false, model)
+      assert.equal(scene.mode, reveal && expected.revealed ? 'revealed' : 'public', model)
+      assert.deepEqual(scene.graph, (reveal && expected.revealed) || expected.graph, model)
+    }
     assert.deepEqual(restored.current(), { revision: 1, view: expected }, model)
     assert.deepEqual([...restored.history()], history, model)
     assert.equal(restored.export(), saved, model)

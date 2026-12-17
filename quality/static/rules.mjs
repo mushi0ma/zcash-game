@@ -7,7 +7,7 @@ export const fixes = {
   'silent-catch': 'Обработай ожидаемую ошибку или сообщи о сбое.',
   suppression: 'Исправь причину ошибки проверки и убери директиву.',
   any: 'Укажи тип или разбери значение unknown на входе.',
-  'import-boundary': 'Загружай игровые данные в загрузчике и получай разрешённые сведения через View. Домен зависит только от доменных модулей.',
+  'import-boundary': 'Оставь данные, сессию и звук контроллеру. Для отрисовки доступны типы, PHASES, projectScene и addresses. Домен зависит только от доменных модулей.',
 }
 
 export const debtRules = new Set(['workaround-comment', 'timer', 'silent-catch'])
@@ -25,8 +25,24 @@ const existingClientImports = new Map([
   ['src/cli/play.ts', new Set(['src/game/content'])],
 ])
 const loaders = new Set(['src/cli/data.ts', 'src/web/data.ts'])
+const controllers = new Set(['main', 'debug', 'check', 'sound-page', 'data', 'game-save'].map(name => `src/web/${name}.ts`))
+const viewValues = new Map([
+  ['src/game/engine', new Set(['PHASES', 'projectScene'])],
+  ['src/game/session', new Set(['addresses'])],
+])
+const viewBoundaries = [...controllers, 'src/sound/player.ts', ...Array.from(viewValues.keys(), name => name + '.ts')]
+const isView = file => file.startsWith('src/web/') && !controllers.has(file)
 
-function forbiddenImport(file, specifier) {
+function viewImport(node, module) {
+  if (ts.isImportTypeNode(node)) return true
+  const clause = ts.isImportDeclaration(node) ? node.importClause : ts.isExportDeclaration(node) ? node : undefined
+  if (clause?.isTypeOnly) return true
+  const names = clause?.namedBindings ?? clause?.exportClause
+  if (clause?.name || !names?.elements?.length) return false
+  return names.elements.every(item => item.isTypeOnly || viewValues.get(module)?.has((item.propertyName ?? item.name).text))
+}
+
+function forbiddenImport(file, specifier, node) {
   const path = specifier.split(/[?#]/u)[0]
   const target = path.startsWith('.') ? posix.normalize(posix.join(posix.dirname(file), path)) : path.replace(/^\//u, '')
   if (file.startsWith('src/core/')) return !target.startsWith('src/core/')
@@ -34,6 +50,10 @@ function forbiddenImport(file, specifier) {
   if (!file.startsWith('src/')) return false
 
   const module = target.replace(/\.[cm]?[jt]sx?$/u, '')
+  if (isView(file)) {
+    if (ts.isCallExpression(node) && viewBoundaries.some(name => posix.matchesGlob(name, target))) return true
+    if ((controllers.has(module + '.ts') || /^src\/(?:game|core|sound)\//u.test(module)) && !viewImport(node, module)) return true
+  }
   if (loaders.has(file) && module === 'src/game/dataset') return false
   if (existingClientImports.get(file)?.has(module)) return false
   if (/^src\/(?:core|game)\//u.test(module)) {
@@ -83,6 +103,8 @@ export function inspectSource(file, body) {
       const callee = node.expression
       const property = ts.isPropertyAccessExpression(callee) ? callee.name.text : undefined
       const receiver = property && callee.expression
+      if (isView(file) && (callee.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(callee) && callee.text === 'require'))
+        && (!node.arguments[0] || !ts.isStringLiteralLike(node.arguments[0]))) report('import-boundary', node.getStart(source))
       const globalTimer = property && ts.isIdentifier(receiver) && timerGlobals.has(receiver.text) && timers.has(property)
       if (globalTimer || (ts.isIdentifier(callee) && timers.has(callee.text))) report('timer', node.getStart(source))
 
@@ -96,7 +118,7 @@ export function inspectSource(file, body) {
     }
 
     for (const ref of importsOf(node)) {
-      if (ref && ts.isStringLiteralLike(ref) && forbiddenImport(file, ref.text)) {
+      if (ref && ts.isStringLiteralLike(ref) && forbiddenImport(file, ref.text, node)) {
         report('import-boundary', ref.getStart(source))
       }
     }

@@ -151,6 +151,45 @@ async function checkPreviewControl(scratch, edges) {
   })
 }
 
+async function checkContinueControl(scratch, edges) {
+  const copy = join(scratch, 'missing-continue')
+  copyGame(copy)
+  const engine = join(copy, 'src/game/engine.ts')
+  const source = readFileSync(engine, 'utf8')
+  const button = 'canContinue: WATCH.includes(s.phase)'
+  assert.equal(source.split(button).length, 2, 'Обновите контроль доступности продолжения')
+  writeFileSync(engine, source.replace(button, "canContinue: s.phase !== 'hunt:target3' && WATCH.includes(s.phase)"))
+  await assert.rejects(replay({ root: copy, edges, disclosureOnly: true }), {
+    code: 'ERR_ASSERTION', message: /^ContinueGate: hunt:target3\|/,
+  })
+}
+
+async function checkIncomingControl(scratch) {
+  const copy = join(scratch, 'false-incoming')
+  copyGame(copy)
+  const path = join(copy, 'data/disclosures.json')
+  const both = JSON.parse(readFileSync(path, 'utf8'))
+  const { accomplice_share: id } = JSON.parse(readFileSync(join(copy, 'data/txids.json'), 'utf8'))
+  const sent = both.full.txs.find(tx => tx.txid === id).notes.find(n => n.direction === 'outgoing')
+  assert(sent, 'Для проверки нужна исходящая записка сообщнику')
+  both.incoming.txs.find(tx => tx.txid === id).notes.push({ ...sent, direction: 'incoming' })
+  writeFileSync(path, JSON.stringify(both))
+  await assert.rejects(loadSession(copy), { message: /^disclosures\.json: записка не относится к переводу счёта/ })
+}
+
+async function checkMissingOperation(scratch) {
+  const copy = join(scratch, 'lost-operation')
+  copyGame(copy)
+  const path = join(copy, 'data/disclosures.json')
+  const both = JSON.parse(readFileSync(path, 'utf8'))
+  const { now_tog_stay_drop: id } = JSON.parse(readFileSync(join(copy, 'data/txids.json'), 'utf8'))
+  const tx = both.full.txs.find(t => t.txid === id)
+  assert(tx.notes.length && tx.notes.every(n => n.direction === 'internal'))
+  tx.notes = []
+  writeFileSync(path, JSON.stringify(both))
+  await assert.rejects(loadSession(copy), { message: /^disclosures\.json: пропущена операция исходного счёта/ })
+}
+
 async function checkStaleControl(scratch) {
   const copy = join(scratch, 'stale-dispatch')
   copyGame(copy)
@@ -183,6 +222,9 @@ try {
   await checkEarlyDisclosure(scratch, gameGraph.edges)
   await checkPreviewControl(scratch, gameGraph.edges)
   await checkStaleControl(scratch)
+  await checkIncomingControl(scratch)
+  await checkMissingOperation(scratch)
+  await checkContinueControl(scratch, gameGraph.edges)
   const cache = join(root, '.quality')
   mkdirSync(cache, { recursive: true })
   writeFileSync(join(cache, 'fv.json'), JSON.stringify({
@@ -191,12 +233,15 @@ try {
     sessionStates: sessionGraph.states.size,
     sessionEdges: sessionGraph.edges.size,
   }) + '\n')
-  console.log(`TLC 1.7.4 · Game: ${gameGraph.states.size} состояние, ${gameGraph.edges.size} переходов · 9 проверок прошли`)
+  console.log(`TLC 1.7.4 · Game: ${gameGraph.states.size} состояние, ${gameGraph.edges.size} переходов · 10 проверок прошли`)
   console.log(`TLC 1.7.4 · Session: ${sessionGraph.states.size} состояний, ${sessionGraph.edges.size} размеченных перехода · 4 проверки прошли`)
   console.log(`Движок · ${boards} досок, ${routes} маршрутов, ${trials} исхода суда`)
   console.log(`Сохранения · восстановлены представители ${representatives.size} состояния игры`)
   console.log('Отрицательный контроль · DisclosureGate обнаружил раннее раскрытие в account')
   console.log('Отрицательный контроль · PreviewGate обнаружил открытую операцию в прологе')
+  console.log('Отрицательный контроль · исходящая записка у входящего ключа отклонена')
+  console.log('Отрицательный контроль · потеря операции полного ключа обнаружена до суда')
+  console.log('Отрицательный контроль · ContinueGate обнаружил потерю продолжения у третьей цели')
   console.log('Отрицательный контроль · StaleTurn обнаружил принятый ход с ревизией до сброса')
 } finally {
   rmSync(scratch, { recursive: true, force: true })

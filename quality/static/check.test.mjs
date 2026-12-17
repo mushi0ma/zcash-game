@@ -66,6 +66,40 @@ test('клиент не обходит загрузчик, а домен не з
   assert.ok(inspectSource('src/web/data.ts', read('src/web/data.ts')).every(({ rule }) => rule !== 'import-boundary'))
 })
 
+test('отрисовка получает проекцию, но не управляет партией, данными или звуком', () => {
+  const inspect = code => inspectSource('src/web/scene/camera.ts', code).map(site => site.rule)
+  for (const code of [
+    "import { PHASES, type View, projectScene as project } from '../../game/engine.ts'",
+    "import { addresses as seen, type Frame } from '../../game/session.ts'",
+    "import type * as Engine from '../../game/engine.ts'",
+    "export type { Frame } from '../../game/session.ts'",
+    "type View = import('../../game/engine.ts').View",
+    "import { waapi } from 'animejs/waapi'",
+    "import '../poster.css'",
+    "import { drawDiagram } from '../board.ts'",
+    "const art = import.meta.glob('../art/*.webp')",
+    "events.dispatch('frame')",
+  ]) assert.deepEqual(inspect(code), [], code)
+
+  for (const code of [
+    "import { PHASES, act as projectScene } from '../../game/engine.ts'",
+    "import { Session as addresses } from '../../game/session.ts'",
+    "import * as engine from '../../game/engine.ts'",
+    "import game, { type View } from '../../game/engine.ts'",
+    "export { Session } from '../../game/session.ts'",
+    "export * from '../game-save.ts'",
+    "import { openGame } from '../game-save.ts'",
+    "import { createSound } from '../../sound/player.ts'",
+    "import '../main.ts'",
+    "void import('/src/web/data.ts?raw')",
+    "void import('../' + source)",
+    "void import.meta.glob(['../*.ts'])",
+    "require('../../game/session.js')",
+  ]) assert.deepEqual(inspect(code), ['import-boundary'], code)
+
+  assert.deepEqual(inspectSource('src/web/main.ts', "import { openGame } from './game-save.ts'"), [])
+})
+
 test('проверка обнаруживает секреты в копии документа и не печатает значения', () => {
   const file = 'docs/DATA.md'
   const example = `uivktest1${'q'.repeat(64)}`
