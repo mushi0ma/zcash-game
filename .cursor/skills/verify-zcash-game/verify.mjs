@@ -21,7 +21,7 @@ const cliEndings = [
   { id: 'full', options: [1, 2, 1, 1, 2, 1, 1], years: 9, ending: 'Ключ раскрыл всё.' },
   { id: 'caught', options: [1, 2, 1, 1, 2, 2, 1], years: 10, ending: 'Ключ раскрыл всё.' },
 ]
-const cliHunt = [1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 3, 1, 2, 1, 2, 3, 2, 1, 4]
+const cliHunt = [1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 3, 1, 2, 1, 2, 3, 2, 1, 4, 1, 1, 2, 2, 2, 1, 1, 3, 3, 2, 1, 1]
 const exec = promisify(execFile)
 
 class CheckFailure extends Error {}
@@ -61,9 +61,9 @@ async function withPage(browser, url, drive) {
   const page = await browser.newPage({ serviceWorkers: 'block' })
   page.setDefaultTimeout(8_000)
   page.setDefaultNavigationTimeout(8_000)
-  const errors = []
+  let errors = 0
   let outside = 0
-  page.on('pageerror', (error) => errors.push(error.name === 'SyntaxError' ? 'SyntaxError' : 'other'))
+  page.on('pageerror', () => errors++)
   await page.route('**/*', (route) => {
     if (route.request().url().startsWith(url)) return route.continue()
     outside++
@@ -84,9 +84,9 @@ async function withPage(browser, url, drive) {
     return output.startsWith('ошибка:') ? output : JSON.parse(output)
   }
   try {
-    const result = await drive({ page, open, read, errors })
+    const result = await drive({ page, open, read })
     requireThat(outside === 0, 'Страница попыталась обратиться за пределы временного сервера.')
-    requireThat(errors.length === 0 || result.status === 'known-failure', 'Браузер сообщил об исключении на странице.')
+    requireThat(errors === 0, 'Браузер сообщил об исключении на странице.')
     return result
   } finally {
     await page.context().close()
@@ -137,20 +137,26 @@ const webChecks = [
     requireThat(end.phase === 'end' && end.verdict?.ending === 'closed' && end.verdict?.years === 3 && end.verdict?.money.kept === 217_000, 'В финале без ключа ожидались 3 года и остаток 217 000 zatoshi.')
     return { caught: true, availableDisputesAtCourt: 0, closedYears: 3, keptZatoshi: 217_000 }
   }],
-  ['V4-unreachable', ['check.html?scene=account&key=refuse'], async ({ read }) => {
+  ['V4-unreachable', ['check.html?scene=account&key=refuse', 'check.html?scene=account&account=move'], async ({ read }) => {
     const output = await read('check.html?scene=account&key=refuse')
-    requireThat(typeof output === 'string' && output.includes('до сцены account нельзя дойти с ответами key=refuse'), 'Ожидалось объяснение, почему вопрос о новом счёте недостижим.')
-    return { unreachableRejected: true }
+    requireThat(typeof output === 'string' && output.includes('scene: до сцены нельзя дойти с выбранными параметрами'), 'Ожидалось объяснение, почему вопрос о новом счёте недостижим.')
+    const future = await read('check.html?scene=account&account=move')
+    requireThat(typeof future === 'string' && future.includes('account: к этой сцене решение ещё не принято'), 'Ожидался отказ на решение из будущей сцены.')
+    return { unreachableRejected: true, futureChoiceRejected: true }
   }],
   ['V4-sound-check', ['sound.html?check'], async ({ read }) => {
     const output = await read('sound.html?check')
     requireThat(output.ok === true && output.bad.length === 0 && Object.keys(output.peaks).length === 21, 'Автопроверка должна подтвердить 21 сигнал без ошибок.')
     return { ok: true, signals: 21 }
   }],
-  ['V4-sound-editor', ['sound.html', 'Смена сцены', 'Добавить слой', 'Перезагрузка', 'Вернуть как было', 'Фон охоты', 'Остановить'], async ({ page, open }) => {
+  ['V4-sound-editor', ['sound.html', 'Скопировать все изменения', 'Смена сцены', 'Добавить слой', 'Перезагрузка', 'Вернуть как было', 'Фон охоты', 'Остановить'], async ({ page, open }) => {
     const button = (name) => page.getByRole('button', { name, exact: true })
     const toStorage = () => page.evaluate(() => Object.hasOwn(JSON.parse(localStorage.getItem('sound-edits') ?? '{}'), 'effects.phase'))
     await open('sound.html')
+    const copy = button('Скопировать все изменения')
+    await copy.click()
+    await page.getByText('Изменений нет', { exact: true }).waitFor()
+    requireThat(await copy.count() === 1, 'Статус копирования не должен менять подпись кнопки.')
     await button('Смена сцены').click()
     await page.getByRole('img', { name: /^Форма звука:/ }).waitFor()
     await button('Добавить слой').click()
@@ -164,20 +170,40 @@ const webChecks = [
     await button('Фон охоты').click()
     await button('Остановить').click()
     await button('Послушать').waitFor()
-    return { edited: true, persisted: true, reset: true, backgroundStopped: true }
+    return { copyStatus: true, edited: true, persisted: true, reset: true, backgroundStopped: true }
   }],
-  ['V4-corrupt-storage', ['sound.html', "sound-edits={", 'Перезагрузка'], async ({ page, open, errors }) => {
+  ...[
+    { id: 'V4-corrupt-storage', raw: '{' },
+    { id: 'V4-invalid-storage', raw: '{"effects.phase":{"layers":[{"source":"noise","gain":"громко","attack":0.12,"decay":0.35}]}}' },
+  ].map(({ id, raw }) => [id, ['sound.html', 'Повреждённые настройки', 'Перезагрузка', 'Смена сцены'], async ({ page, open }) => {
     await open('sound.html')
-    const heading = page.getByRole('heading', { name: 'Звуки игры' })
-    await heading.waitFor()
-    await page.evaluate(() => localStorage.setItem('sound-edits', '{'))
+    await page.getByRole('heading', { name: 'Звуки игры' }).waitFor()
+    await page.evaluate((value) => localStorage.setItem('sound-edits', value), raw)
     await page.reload()
+    await page.getByText('Настройки звука повреждены. Используются исходные звуки.', { exact: true }).waitFor()
     const buttons = await page.getByRole('navigation', { name: 'Звуки' }).getByRole('button').count()
-    if (errors.length === 1 && errors[0] === 'SyntaxError' && buttons === 0) {
-      return { status: 'known-failure', message: 'Некорректный JSON в sound-edits вызывает SyntaxError и оставляет редактор пустым.', errors: 1, buttons }
-    }
-    requireThat(errors.length === 0 && buttons === 21, 'Повреждённая настройка должна открыть редактор с исходными звуками.')
-    return { recovered: true, buttons }
+    requireThat(buttons === 21, 'Повреждённая настройка должна открыть редактор с исходными звуками.')
+    await page.getByRole('button', { name: 'Смена сцены', exact: true }).click()
+    await page.getByRole('img', { name: /^Форма звука:/ }).waitFor()
+    await page.getByText('Слой 1', { exact: true }).waitFor()
+    return { warning: true, recovered: true, buttons }
+  }]),
+  ['V4-storage-denied', ['sound.html', 'Запрет доступа к хранилищу', 'Добавить слой', 'Перезагрузка'], async ({ page, open }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        get() { throw new DOMException('Хранилище недоступно', 'SecurityError') },
+      })
+    })
+    await open('sound.html')
+    await page.getByText('Не удалось прочитать настройки звука.', { exact: false }).waitFor()
+    await page.getByRole('button', { name: 'Смена сцены', exact: true }).click()
+    await page.getByRole('button', { name: 'Добавить слой', exact: true }).click()
+    await page.getByText('Не удалось сохранить настройки звука.', { exact: false }).waitFor()
+    await page.getByText('Слой 2', { exact: true }).waitFor()
+    await page.reload()
+    await page.getByRole('button', { name: 'Смена сцены', exact: true }).click()
+    requireThat(await page.getByText('Слой 2', { exact: true }).count() === 0, 'Недоступное хранилище должно отбросить правку после перезагрузки.')
+    return { readWarning: true, writeWarning: true, editable: true, originalAfterReload: true }
   }],
 ]
 
@@ -205,7 +231,18 @@ async function checkHunt() {
   const exhausted = /^Попытки кончились\.\n\n── hunt:target2 /m.test(stdout)
   const linked = /^Засчитано: они тратили монеты вместе\.$/m.test(stdout) && /^   один владелец:/m.test(stdout)
   requireThat(duplicateRejected && exhausted && linked, 'CLI должен отклонить повтор, перейти ко второй цели и подтвердить общую пару.')
-  return { exitCode: 0, tries, duplicateRejected, exhausted, linked }
+  requireThat(/^── end ·/m.test(stdout) && /^   Приговор: /m.test(stdout), 'После исчерпания попыток партия должна завершиться приговором.')
+  return { exitCode: 0, tries, duplicateRejected, exhausted, linked, finished: true }
+}
+
+async function checkIncompleteCli() {
+  try {
+    await exec(process.execPath, ['src/cli/play.ts', '1'], { cwd: root, env: { ...process.env, WALLETS_DIR: '/dev/null' }, timeout: 15_000 })
+  } catch (error) {
+    requireThat(error.code === 1 && error.stderr.trim() === 'Ответы закончились до конца игры.' && !/^── end ·/m.test(error.stdout), 'После исчерпания очереди CLI должен объяснить отказ и завершиться кодом 1.')
+    return { exitCode: 1, finished: false }
+  }
+  throw new CheckFailure('Неполная очередь ошибочно принята за завершённую партию.')
 }
 
 async function checkEnding({ id, options, years, ending }) {
@@ -217,6 +254,7 @@ async function checkEnding({ id, options, years, ending }) {
   requireThat(verdicts.length === 2 && verdicts.every((verdict) => verdict === `${years}. ${ending}`), 'Приговор должен совпасть с ожидаемым в суде и финале.')
   requireThat((stdout.match(/^Ключ показал, что это ложь\.$/gm)?.length ?? 0) === Number(id === 'caught'), 'CLI должен показать ответ на возражение ровно в нужном проходе.')
   requireThat((stdout.match(/^Верно\.$/gm)?.length ?? 0) === 2 && /^   \?\?\?\? без связей: 2$/m.test(stdout), 'Ожидались два верных письма и закрытые узлы.')
+  if (id === 'closed') requireThat((stdout.match(/осталось у игрока 0\.00217 TAZ(?:\n|$)/g)?.length ?? 0) === 3, 'CLI должен сохранить точный остаток 0.00217 TAZ.')
   return { exitCode: 0, phases, years, ending: id === 'caught' ? 'full' : id, caught: id === 'caught' }
 }
 
@@ -233,10 +271,10 @@ const runDir = await mkdtemp(join(outDir, 'run-'))
 
 async function record(id, actions, run) {
   try {
-    const { status = 'passed', ...observation } = await run()
-    report.checks.push({ id, actions, status, observation })
-    console.log(`${status} ${id}${observation.message ? ` — ${observation.message}` : ''}`)
-    return status === 'passed'
+    const observation = await run()
+    report.checks.push({ id, actions, status: 'passed', observation })
+    console.log(`passed ${id}`)
+    return true
   } catch (error) {
     const reason = error instanceof CheckFailure ? error.message : error.name === 'TimeoutError' ? 'Истекло время ожидания элемента или страницы.' : 'Сбой запуска, чтения или взаимодействия.'
     report.checks.push({ id, actions, status: 'failed', reason })
@@ -264,10 +302,10 @@ const built = await record('launch', [prefix, 'Chromium'], async () => {
 try {
   const ready = built && await record('doctor', ['check.html', 'sound.html'], () => withPage(browser, host.url, async ({ read, open, page }) => {
     const result = await read('check.html')
-    requireThat(result.live === false && result.same === true && result.notes > 0 && result.runs === 76, 'Проверка движка не подтвердила сохранённую расшифровку и 76 маршрутов.')
+    requireThat(result.live === false && result.same === null && Number.isInteger(result.notes) && result.notes > 0 && result.runs === 76, 'Ожидались сохранённые данные без сверки живой расшифровки и 76 маршрутов.')
     await open('sound.html')
     await page.getByRole('heading', { name: 'Звуки игры' }).waitFor()
-    return { live: false, same: true, notes: result.notes, routes: result.runs, soundEditorReady: true, servedSha256: host.fingerprint() }
+    return { live: false, same: null, notes: result.notes, routes: result.runs, soundEditorReady: true, servedSha256: host.fingerprint() }
   }))
   if (!doctorOnly) {
     if (ready) {
@@ -276,6 +314,7 @@ try {
       for (const [id, actions] of webChecks) report.checks.push({ id, actions, status: 'blocked', reason: 'Браузер или сборка не прошли запуск и диагностику.' })
     }
     await record('V1-cli', ['WALLETS_DIR=/dev/null', 'pnpm play', cliHunt], checkHunt)
+    await record('V1-cli-incomplete', ['WALLETS_DIR=/dev/null', 'pnpm play', [1]], checkIncompleteCli)
     for (const ending of cliEndings) {
       await record(`V3-cli-${ending.id}`, ['WALLETS_DIR=/dev/null', 'pnpm play', [...cliPrologue, ...ending.options]], () => checkEnding(ending))
     }
@@ -289,8 +328,7 @@ try {
     }
     return { stopped: true }
   })
-  const statuses = report.checks.map((check) => check.status)
-  report.status = statuses.includes('failed') ? 'failed' : statuses.includes('known-failure') ? 'passed-with-known-failure' : 'passed'
+  report.status = report.checks.some((check) => check.status === 'failed') ? 'failed' : 'passed'
   const file = join(runDir, 'report.json')
   await writeFile(file, JSON.stringify(report, null, 2) + '\n')
   console.log(`${report.status} — ${file}`)

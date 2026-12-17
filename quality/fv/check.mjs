@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { readGraph, replay } from './Replay.mjs'
+import { checkRoundTrips, checkSessionGraph, checkStaleAfterReset, loadSession } from './SessionReplay.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const toolUrl = 'https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar'
@@ -54,18 +55,16 @@ function findTlc() {
   }
 }
 
-function checkModel(scratch, jar) {
-  for (const name of ['Game.tla', 'Game.cfg']) {
-    cpSync(new URL(name, import.meta.url), join(scratch, name))
+function checkModel(scratch, jar, model, projection) {
+  for (const extension of ['tla', 'cfg']) {
+    const file = model + '.' + extension
+    cpSync(new URL(file, import.meta.url), join(scratch, file))
   }
   run(process.env.JAVA || 'java', [
     '-XX:+UseParallelGC', '-cp', jar, 'tlc2.TLC', '-workers', '1', '-fp', '0', '-lncheck', 'final',
-    '-config', 'Game.cfg', '-dump', 'dot,actionlabels', 'graph', 'Game',
+    '-config', model + '.cfg', '-dump', 'dot,actionlabels', model, model,
   ], scratch)
-  const graph = readGraph(readFileSync(join(scratch, 'graph.dot'), 'utf8'))
-  assert.equal(graph.states.size, 81, 'Число состояний TLC')
-  assert.equal(graph.edges.size, 109, 'Число различных переходов TLC')
-  return graph
+  return readGraph(readFileSync(join(scratch, model + '.dot'), 'utf8'), projection)
 }
 
 async function checkEngine(graph) {
@@ -88,6 +87,13 @@ async function checkEngine(graph) {
   const actual = new Set(partitions.flatMap(({ actual }) => [...actual]))
   assert.deepEqual(seen, graph.states)
   assert.deepEqual(actual, graph.edges)
+  const representatives = new Map()
+  for (const partition of partitions) {
+    for (const [model, actions] of partition.representatives) {
+      if (!representatives.has(model)) representatives.set(model, actions)
+    }
+  }
+  assert.deepEqual(new Set(representatives.keys()), graph.states)
 
   const rows = partitions.flatMap(({ rows }) => rows)
   assert.equal(rows.length, 16)
@@ -102,11 +108,10 @@ async function checkEngine(graph) {
   }
   assert.equal(trials, 7744)
   assert.deepEqual(new Set(partitions.flatMap(({ endings }) => [...endings])), new Set(['needless', 'full', 'partial', 'closed']))
-  return { boards: boardAudit.reduce((sum, row) => sum + row.boards, 0), routes: reference.size, trials }
+  return { boards: boardAudit.reduce((sum, row) => sum + row.boards, 0), routes: reference.size, trials, representatives }
 }
 
-async function checkEarlyDisclosure(scratch, edges) {
-  const copy = join(scratch, 'early-disclosure')
+function copyGame(copy) {
   mkdirSync(join(copy, 'src', 'cli'), { recursive: true })
   mkdirSync(join(copy, 'data'))
   cpSync(join(root, 'package.json'), join(copy, 'package.json'))
@@ -115,7 +120,11 @@ async function checkEarlyDisclosure(scratch, edges) {
   for (const file of ['scenario.json', 'txids.json', 'ledger.json', 'cast.json', 'disclosures.json']) {
     cpSync(join(root, 'data', file), join(copy, 'data', file))
   }
+}
 
+async function checkEarlyDisclosure(scratch, edges) {
+  const copy = join(scratch, 'early-disclosure')
+  copyGame(copy)
   const engine = join(copy, 'src/game/engine.ts')
   const source = readFileSync(engine, 'utf8')
   const guard = 'revealed: over && '
@@ -129,14 +138,51 @@ async function checkEarlyDisclosure(scratch, edges) {
   })
 }
 
+async function checkStaleControl(scratch) {
+  const copy = join(scratch, 'stale-dispatch')
+  copyGame(copy)
+  const session = join(copy, 'src/game/session.ts')
+  const source = readFileSync(session, 'utf8')
+  const guard = "if (revision !== this.#revision) return this.#reject('stale')"
+  assert.equal(source.split(guard).length, 2, 'Обновите отрицательный контроль под проверку ревизии в dispatch')
+  writeFileSync(session, source.replace(guard, ''))
+  const runtime = await loadSession(copy)
+  assert.throws(() => checkStaleAfterReset(runtime), {
+    code: 'ERR_ASSERTION',
+    message: /^StaleTurn: ход со страницы до сброса/,
+  })
+}
+
 const scratch = mkdtempSync(join(tmpdir(), 'zcash-fv-'))
 try {
-  const graph = checkModel(scratch, findTlc())
-  const { boards, routes, trials } = await checkEngine(graph)
-  await checkEarlyDisclosure(scratch, graph.edges)
-  console.log(`TLC 1.7.4 · ${graph.states.size} состояние, ${graph.edges.size} переходов · 8 проверок прошли`)
+  const jar = findTlc()
+  const gameGraph = checkModel(scratch, jar, 'Game')
+  assert.equal(gameGraph.states.size, 81, 'Число состояний Game')
+  assert.equal(gameGraph.edges.size, 109, 'Число различных переходов Game')
+  const sessionGraph = checkModel(scratch, jar, 'Session', { fields: ['revision', 'history'], labels: true })
+  assert.equal(sessionGraph.states.size, 13, 'Число состояний Session')
+  assert.equal(sessionGraph.edges.size, 92, 'Число размеченных переходов Session')
+  const runtime = await loadSession(root)
+  checkSessionGraph(runtime, sessionGraph)
+  checkStaleAfterReset(runtime)
+  const { boards, routes, trials, representatives } = await checkEngine(gameGraph)
+  checkRoundTrips(runtime, representatives)
+  await checkEarlyDisclosure(scratch, gameGraph.edges)
+  await checkStaleControl(scratch)
+  const cache = join(root, '.quality')
+  mkdirSync(cache, { recursive: true })
+  writeFileSync(join(cache, 'fv.json'), JSON.stringify({
+    states: gameGraph.states.size,
+    edges: gameGraph.edges.size,
+    sessionStates: sessionGraph.states.size,
+    sessionEdges: sessionGraph.edges.size,
+  }) + '\n')
+  console.log(`TLC 1.7.4 · Game: ${gameGraph.states.size} состояние, ${gameGraph.edges.size} переходов · 8 проверок прошли`)
+  console.log(`TLC 1.7.4 · Session: ${sessionGraph.states.size} состояний, ${sessionGraph.edges.size} размеченных перехода · 4 проверки прошли`)
   console.log(`Движок · ${boards} досок, ${routes} маршрутов, ${trials} исхода суда`)
+  console.log(`Сохранения · восстановлены представители ${representatives.size} состояния игры`)
   console.log('Отрицательный контроль · DisclosureGate обнаружил раннее раскрытие в account')
+  console.log('Отрицательный контроль · StaleTurn обнаружил принятый ход с ревизией до сброса')
 } finally {
   rmSync(scratch, { recursive: true, force: true })
 }

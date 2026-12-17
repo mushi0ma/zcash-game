@@ -1,4 +1,5 @@
 // Загрузка данных в Node: для тестов и текстовой версии. В браузере то же самое делается через fetch.
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -27,14 +28,14 @@ export const source: 'live' | 'recorded' = live ? 'live' : 'recorded'
 
 export function loadData(): GameData {
   const open = new Map<KeyKind, Disclosure>()
+  const files = ['scenario', 'txids', 'ledger', 'cast', 'disclosures'].map((name) => json('data/' + name + '.json'))
+  const [steps, txids, ledger, cast, saved] = files
+  const dataset = createHash('sha256').update(JSON.stringify([source, ...files])).digest('hex')
   return {
-    steps: json('data/scenario.json'),
-    txids: json('data/txids.json'),
-    ledger: json('data/ledger.json'),
-    cast: json('data/cast.json'),
+    dataset, steps, txids, ledger, cast,
     disclose(kind) {
       if (!open.has(kind))
-        open.set(kind, live ? JSON.parse(live.disclose(readFileSync(KEYS[kind], 'utf8'), text('data/raw.json'))) : json('data/disclosures.json')[kind])
+        open.set(kind, live ? JSON.parse(live.disclose(readFileSync(KEYS[kind], 'utf8'), text('data/raw.json'))) : saved[kind])
       return open.get(kind)!
     },
   }

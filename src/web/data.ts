@@ -31,6 +31,9 @@ export async function loadData(keys?: Record<KeyKind, string>): Promise<GameData
   const [steps, txids, ledger, cast, saved] = (
     await Promise.all([FILES.steps, FILES.txids, FILES.ledger, FILES.cast, FILES.saved].map(get))
   ).map((x) => JSON.parse(x))
+  const bytes = new TextEncoder().encode(JSON.stringify([keys ? 'live' : 'recorded', steps, txids, ledger, cast, saved]))
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  const dataset = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
   const open: Record<KeyKind, Disclosure> = saved
   if (keys) {
     if (!REVEAL) throw new Error('модуль расшифровки не собран: pnpm wasm')
@@ -45,7 +48,7 @@ export async function loadData(keys?: Record<KeyKind, string>): Promise<GameData
   }
 
   return {
-    steps, txids, ledger, cast,
+    dataset, steps, txids, ledger, cast,
     live: !!keys,
     disclose: (kind) => open[kind],
   }

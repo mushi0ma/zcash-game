@@ -10,7 +10,7 @@ const data = loadData()
 const rl = process.argv.length > 2 ? null : createInterface({ input: process.stdin, output: process.stdout })
 const queue = process.argv.slice(2)
 const pct = (x: number) => `${Math.round(x * 100)}%`
-const taz = (z: number) => (z / 1e8).toFixed(4)
+const taz = (z: number) => `${(z / 1e8).toFixed(8).replace(/\.?0+$/, '')} TAZ`
 const short = (id: string) => (id.startsWith('person:') ? id.slice(7).toUpperCase() : id.startsWith('wallet:') ? `кошелёк ${id.slice(7)}` : id.replace(/^(addr|tx):/, '').slice(0, 10) + '…')
 
 function show(g: Graph) {
@@ -27,7 +27,10 @@ async function ask(options: string[]): Promise<number> {
   options.forEach((o, i) => console.log(`  ${i + 1}. ${o}`))
   for (;;) {
     const a = rl ? await rl.question('> ') : queue.shift()
-    if (a === undefined) process.exit(0)
+    if (a === undefined) {
+      console.error('Ответы закончились до конца игры.')
+      process.exit(1)
+    }
     if (!rl) console.log('>', a)
     const n = Number(a)
     if (Number.isInteger(n) && n >= 1 && n <= options.length) return n - 1
@@ -68,8 +71,13 @@ for (;;) {
   }
   if (v.phase === 'end') {
     console.log('Что тебя выдало:')
-    for (const l of v.lessons)
-      console.log(`   ${l.decisions.map((x) => `«${DECISIONS[x.id].options[x.chosen]}»`).join(' и ')}: лишних лет до ${l.yearsSaved}`)
+    for (const l of v.lessons) {
+      const decisions = l.decisions.map(({ id, chosen }) => {
+        const label = Object.entries(DECISIONS[id].options).find(([option]) => option === chosen)?.[1] ?? chosen
+        return `«${label}»`
+      })
+      console.log(`   ${decisions.join(' и ')}: лишних лет до ${l.yearsSaved}`)
+    }
     break
   }
 

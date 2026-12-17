@@ -11,9 +11,12 @@ async function check(keys?: Record<KeyKind, string>) {
   const start = performance.now()
   const data = await loadData(keys)
   const ms = Math.round(performance.now() - start)
-  const saved = await loadData()
   const notes = data.disclose('full').txs.reduce((n, t) => n + t.notes.length, 0)
-  const same = (['full', 'incoming'] as const).every((k) => JSON.stringify(data.disclose(k)) === JSON.stringify(saved.disclose(k)))
+  let same: boolean | null = null
+  if (data.live) {
+    const saved = await loadData()
+    same = (['full', 'incoming'] as const).every((k) => JSON.stringify(data.disclose(k)) === JSON.stringify(saved.disclose(k)))
+  }
   const years = complete({}).map((choices) => judge({ ...newGame(), phase: 'end', choices }, data).years)
   return { live: data.live, notes, ms, same, runs: years.length, years: [Math.min(...years), Math.max(...years)] }
 }

@@ -59,6 +59,7 @@ for (const [name, args] of Object.entries(commands)) {
   } else {
     process.stdout.write(run.stdout)
   }
+  if (name === 'fv' && run.status === 0) report.fv = JSON.parse(readFileSync('.quality/fv.json', 'utf8'))
   report.steps[name] = run.status === 0 ? 'passed' : 'failed'
   save()
   if (run.status !== 0) process.exit(run.status ?? 1)
