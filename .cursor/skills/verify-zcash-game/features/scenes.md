@@ -6,7 +6,7 @@
 
 - `V2` проверяет границу раскрытия, отказ, ключ на входящие и полный ключ после переноса счёта.
 - `V3-browser` сверяет состояние после возражения и точный остаток в финале.
-- `V4-unreachable` проверяет ошибку на недостижимой сцене.
+- `V4-unreachable` проверяет отказ на недостижимой сцене и на ещё не принятом решении.
 
 ## Как открыть
 
@@ -24,9 +24,10 @@
 | `check.html?scene=defense&hide=together&key=full&account=move&cash=later` | В раскрытом графе есть открытые и оставшиеся закрытыми узлы |
 | `check.html?scene=court&dispute=caught` | `verdict.caught=true`, список возможных возражений пуст |
 | `check.html?scene=end&receive=fresh&dest=drop&hide=separate&key=refuse&cash=later` | 3 года, `ending=closed`, `money.kept=217000` zatoshi |
-| `check.html?scene=account&key=refuse` | Сообщение «до сцены account нельзя дойти» |
+| `check.html?scene=account&key=refuse` | Сообщение «до сцены нельзя дойти с выбранными параметрами» |
+| `check.html?scene=account&account=move` | Сообщение «account: к этой сцене решение ещё не принято» |
 
 ## Особенности
 
 - Сцена дополняет неуказанные решения допустимыми ответами. Для сравнения веток фиксируй интересующие решения в URL.
-- CLI округляет остаток до четырёх знаков TAZ. Точное число проверяй по JSON финала.
+- CLI показывает остаток в TAZ с точностью до восьми знаков. В JSON финала остаток указан в zatoshi.

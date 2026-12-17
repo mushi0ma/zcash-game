@@ -25,7 +25,7 @@ test('два ложных срабатывания и обработанные �
   for (const file of ['src/sound/sounds.ts', 'src/sound/player.ts']) {
     assert.ok(inspectSource(file, read(file)).every(({ rule }) => rule !== 'workaround-comment'))
   }
-  for (const file of ['src/game/engine.ts', 'src/web/sound-page.ts', 'src/cli/play.ts']) {
+  for (const file of ['src/game/engine.ts', 'src/sound/player.ts', 'src/web/sound-page.ts', 'src/cli/play.ts']) {
     assert.ok(inspectSource(file, read(file)).every(({ rule }) => rule !== 'silent-catch'))
   }
 })

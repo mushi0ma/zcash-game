@@ -4,12 +4,12 @@
 //   const v = view(s, data)            что показать
 //   const { state, events } = act(s, { type: 'choose', option: 'fresh' }, data)
 //
-// Состояние это обычный JSON: его можно сохранить и загрузить.
+// Сохранения клиента проходят через Session. Сырой снимок не является входом движка.
 
 import { addrId, buildGraph, payees, type TimedTx } from '../core/graph.ts'
 import { visibleSteps, withTxs, type ShownStep } from '../core/story.ts'
 import type { CaseFile, Disclosure, Graph, PublicTx, Step } from '../core/types.ts'
-import { DECISIONS, HUNT_DAYS, MAX_TRIES, TIME, TRUST, type DecisionId, type TargetId } from './content.ts'
+import { DECISIONS, HUNT_DAYS, MAX_TRIES, TIME, TRUST, type Choices, type DecisionId, type TargetId } from './content.ts'
 import { courtFile, disputable, judge, lessons, policeFile, progress, type Dispute, type Lesson, type Progress, type Verdict } from './court.ts'
 
 export type KeyKind = 'full' | 'incoming'
@@ -17,6 +17,7 @@ export type Cast = Record<string, { taddrs: string[]; shielded: string }>
 
 /** Данные testnet и расшифровка. Ключи трат сюда не попадают. */
 export interface GameData {
+  readonly dataset: string
   steps: Step[]
   txids: Record<string, string>
   ledger: PublicTx[]
@@ -40,7 +41,7 @@ export interface Pitch {
 
 export interface GameState {
   phase: Phase
-  choices: Partial<Record<DecisionId, string>>
+  choices: Choices
   /** Неудачные письма каждой цели. */
   wrong: Record<Victim, Pitch[]>
   /** Расследование текущей цели: какие адреса игрок открыл и какие пары счёл одним владельцем. */
@@ -94,7 +95,7 @@ export const newGame = (): GameState => ({
 
 /** Доверие сообщника, 0–100. Всегда следует из решений, отдельно не хранится. */
 export function trustOf(s: GameState): number {
-  const key = s.choices.key as KeyKind | 'refuse' | undefined
+  const key = s.choices.key
   const t = TRUST.start + (s.wrong.target1.length + s.wrong.target2.length) * TRUST.wrongGuess + (key ? TRUST[key] : 0) + (s.choices.account === 'move' ? TRUST.sawMove : 0)
   return Math.max(0, Math.min(100, t))
 }
@@ -141,6 +142,8 @@ export function factsOf(s: GameState): Set<string> {
   return f
 }
 
+export class InvalidAction extends Error {}
+
 export function act(s: GameState, a: Action, d: GameData): { state: GameState; events: GameEvent[] } {
   const events: GameEvent[] = []
   const next: GameState = structuredClone(s)
@@ -154,27 +157,27 @@ export function act(s: GameState, a: Action, d: GameData): { state: GameState; e
 
   const victim = victimOf(s.phase)
   if (a.type === 'continue' && WATCH.includes(s.phase)) advance()
-  else if (a.type === 'choose' && isDecision(s.phase) && Object.hasOwn(DECISIONS[s.phase].options, a.option)) {
-    next.choices[s.phase] = a.option
+  else if (a.type === 'choose' && isDecision(s.phase) && typeof a.option === 'string' && Object.hasOwn(DECISIONS[s.phase].options, a.option)) {
+    next.choices = { ...next.choices, [s.phase]: a.option }
     events.push({ type: 'chose', decision: s.phase, option: a.option })
     advance()
   } else if (victim && a.type === 'open') {
     const b = boardOf(victim, s, d)
-    if (!b.seen.has(a.address)) throw new Error('этого адреса ещё нет на доске')
-    if (b.opened.includes(a.address)) throw new Error('этот адрес уже открыт')
+    if (!b.seen.has(a.address)) throw new InvalidAction('этого адреса ещё нет на доске')
+    if (b.opened.includes(a.address)) throw new InvalidAction('этот адрес уже открыт')
     next.board.opened.push(a.address)
   } else if (victim && a.type === 'link') {
     const b = boardOf(victim, s, d)
-    if (a.a === a.b || !b.seen.has(a.a) || !b.seen.has(a.b)) throw new Error('нужны два разных адреса с доски')
-    if (isLinked(s, a.a, a.b)) throw new Error('эти адреса уже связаны')
+    if (a.a === a.b || !b.seen.has(a.a) || !b.seen.has(a.b)) throw new InvalidAction('нужны два разных адреса с доски')
+    if (isLinked(s, a.a, a.b)) throw new InvalidAction('эти адреса уже связаны')
     const proven = b.txs.some((t) => [a.a, a.b].every((x) => t.from.includes(x)))
     if (proven) next.board.linked.push([a.a, a.b])
     events.push({ type: 'link', proven })
   } else if (victim && a.type === 'attack') {
     const b = boardOf(victim, s, d)
     const pitch: Pitch = { as: a.as, amount: a.amount, day: a.day }
-    if (!b.payees.some((p) => p.address === a.as) || !b.amounts.includes(a.amount) || !b.days.includes(a.day)) throw new Error('такого варианта письма нет')
-    if (s.wrong[victim].some((w) => samePitch(w, pitch))) throw new Error('такое письмо уже отправляли')
+    if (!b.payees.some((p) => p.address === a.as) || !b.amounts.includes(a.amount) || !b.days.includes(a.day)) throw new InvalidAction('такого варианта письма нет')
+    if (s.wrong[victim].some((w) => samePitch(w, pitch))) throw new InvalidAction('такое письмо уже отправляли')
     const result = answer(victim, pitch, s, d)
     events.push({ type: 'attack', target: victim, result })
     if (result !== 'ok') next.wrong[victim].push(pitch)
@@ -183,11 +186,11 @@ export function act(s: GameState, a: Action, d: GameData): { state: GameState; e
     if (result === 'ok' || last) advance()
   } else if (a.type === 'dispute' && s.phase === 'defense') {
     const pick = disputable(s, d).find((x) => x.id === a.id)
-    if (a.id !== null && !pick) throw new Error('такой улики нет')
+    if (a.id !== null && !pick) throw new InvalidAction('такой улики нет')
     next.dispute = a.id
     if (pick) events.push({ type: 'dispute', result: pick.result })
     advance()
-  } else throw new Error(`действие ${a.type} недоступно в фазе ${s.phase}`)
+  } else throw new InvalidAction(`действие ${a.type} недоступно в фазе ${s.phase}`)
 
   if (trustOf(next) !== trustOf(s)) events.push({ type: 'trust', from: trustOf(s), to: trustOf(next) })
   if (timeOf(next) !== timeOf(s)) events.push({ type: 'time', from: timeOf(s), to: timeOf(next) })
@@ -200,33 +203,6 @@ export function act(s: GameState, a: Action, d: GameData): { state: GameState; e
 
 /** Следствие идёт с начала второго акта. */
 const progressIn = (s: GameState) => PHASES.indexOf(s.phase) >= PHASES.indexOf('dest')
-
-/**
- * Прочитать сохранение. null, если оно испорчено или сделано в другой версии игры:
- * тогда начинаем заново, а не падаем посреди сцены.
- */
-export function restore(text: string): GameState | null {
-  try {
-    const s = JSON.parse(text) as GameState
-    const now = PHASES.indexOf(s.phase)
-    if (now < 0 || !(s.dispute === null || typeof s.dispute === 'string')) return null
-    const isPitch = (x: Pitch) => typeof x.as === 'string' && typeof x.amount === 'number' && typeof x.day === 'string'
-    if (![s.wrong.target1, s.wrong.target2].every((w) => Array.isArray(w) && w.length <= MAX_TRIES && w.every(isPitch))) return null
-    const { opened, linked } = s.board
-    if (![opened, linked].every(Array.isArray) || ![...opened, ...linked.flat()].every((x) => typeof x === 'string') || !linked.every((x) => x.length === 2)) return null
-    const choices: GameState['choices'] = {}
-    for (const p of PHASES.slice(0, now).filter(isDecision)) {
-      if (skipped(p, choices)) continue
-      const o = s.choices[p]
-      if (o === undefined || !Object.hasOwn(DECISIONS[p].options, o)) return null
-      choices[p] = o
-    }
-    if (skipped(s.phase, choices) || Object.keys(s.choices).length !== Object.keys(choices).length) return null
-    return { phase: s.phase, choices, wrong: { target1: s.wrong.target1, target2: s.wrong.target2 }, board: { opened, linked }, dispute: s.dispute }
-  } catch {
-    return null
-  }
-}
 
 const noFile: CaseFile = { claims: [], keys: [], refutations: [] }
 const samePitch = (a: Pitch, b: Pitch) => a.as === b.as && a.amount === b.amount && a.day === b.day
@@ -342,11 +318,11 @@ export function view(s: GameState, d: GameData): View {
     hunt: board && {
       opened: board.opened,
       txs: board.txs,
-      linked: s.board.linked,
+      linked: structuredClone(s.board.linked),
       payees: board.payees.map(({ address, count, total }) => ({ address, count, total })),
       amounts: board.amounts,
-      days: board.days,
-      tried: s.wrong[victim!],
+      days: [...board.days],
+      tried: structuredClone(s.wrong[victim!]),
       triesLeft: MAX_TRIES - s.wrong[victim!].length,
     },
     decision: isDecision(s.phase)
@@ -362,7 +338,7 @@ export function view(s: GameState, d: GameData): View {
     progress: hunting ? null : progress(s, d),
     disputes: s.phase === 'defense' ? disputable(s, d).map(({ id, text, a, b }) => ({ id, text, a, b })) : [],
     verdict: over ? judge(s, d) : null,
-    lessons: s.phase === 'end' ? lessons(s, d) : [],
+    lessons: s.phase === 'end' ? structuredClone(lessons(s, d)) : [],
   }
 }
 

@@ -6,56 +6,102 @@
 
 import { DECISIONS, type DecisionId } from './content.ts'
 import { complete, disputable } from './court.ts'
-import { act, isDecision, newGame, PHASES, view, type Action, type GameData, type GameState, type Phase } from './engine.ts'
+import { act, isDecision, newGame, PHASES, skipped, view, type Action, type GameData, type GameState, type Phase } from './engine.ts'
 
 const DISPUTES = ['ok', 'weak', 'caught'] as const
 type DisputeResult = (typeof DISPUTES)[number]
+type Scene = { phase: Phase; choices: GameState['choices']; dispute?: DisputeResult }
 
-/** Состояние по параметрам адреса страницы. null, если сцена не указана. Опечатка в параметрах бросает ошибку. */
+/** Состояние по параметрам адреса страницы. null для пустого запроса. */
 export function sceneFrom(params: URLSearchParams, d: GameData): GameState | null {
-  const scene = params.get('scene')
-  if (scene === null) return null
-  const phase = oneOf('scene', scene, PHASES)
-  const choices: GameState['choices'] = {}
-  for (const id of Object.keys(DECISIONS) as DecisionId[]) {
-    const option = params.get(id)
-    if (option !== null) choices[id] = oneOf(id, option, Object.keys(DECISIONS[id].options))
+  const scene = readScene(params)
+  return scene ? plan(scene, d).state : null
+}
+
+/** Действия из новой партии до запрошенной сцены. */
+export function sceneActions(params: URLSearchParams, d: GameData): Action[] | null {
+  const scene = readScene(params)
+  return scene ? plan(scene, d).actions : null
+}
+
+function readScene(params: URLSearchParams): Scene | null {
+  if (!params.size) return null
+  let phase: Phase | undefined
+  let dispute: DisputeResult | undefined
+  let choices: GameState['choices'] = {}
+  const seen = new Set<string>()
+  for (const [field, value] of params) {
+    if (seen.has(field)) throw new Error(`${field}: параметр повторяется`)
+    if (field === 'scene') phase = oneOf(field, value, PHASES)
+    else if (field === 'dispute') dispute = oneOf(field, value, DISPUTES)
+    else if (isChoiceField(field)) {
+      const option = oneOf(field, value, Object.keys(DECISIONS[field].options))
+      choices = { ...choices, [field]: option }
+    }
+    else {
+      const name = /^[a-z][-a-z]{0,15}$/u.test(field) ? `${field}: ` : ''
+      throw new Error(`${name}неизвестный параметр сцены`)
+    }
+    seen.add(field)
   }
-  const dispute = params.get('dispute')
-  return sceneAt(phase, d, choices, dispute === null ? undefined : oneOf('dispute', dispute, DISPUTES))
+  if (!phase) throw new Error('scene: обязательный параметр')
+  return { phase, choices, dispute }
+}
+
+function isChoiceField(field: string): field is DecisionId {
+  return Object.hasOwn(DECISIONS, field)
 }
 
 function oneOf<T extends string>(name: string, value: string, list: readonly T[]): T {
   const found = list.find((x) => x === value)
-  if (!found) throw new Error(`${name}=${value}: такого значения нет, есть ${list.join(', ')}`)
+  if (found === undefined) throw new Error(`${name}: недопустимое значение, есть ${list.join(', ')}`)
   return found
 }
 
 /** Довести игру до фазы. Решения, которых нет в choices, берутся любые, с которыми до неё можно дойти. */
 export function sceneAt(phase: Phase, d: GameData, choices: GameState['choices'] = {}, dispute?: DisputeResult): GameState {
-  for (const answers of complete(choices)) {
-    // complete() убирает решения, которые при таких ответах не задаются. Молча их терять нельзя.
-    if (Object.keys(choices).some((id) => !(id in answers))) continue
-    const s = playTo(phase, answers, d, dispute)
-    if (s) return s
-  }
-  const asked = [...Object.entries(choices).map(([k, v]) => `${k}=${v}`), ...(dispute ? [`dispute=${dispute}`] : [])]
-  throw new Error(`до сцены ${phase} нельзя дойти${asked.length ? ` с ответами ${asked.join(', ')}` : ''}`)
+  return plan({ phase, choices, dispute }, d).state
 }
 
-function playTo(phase: Phase, answers: GameState['choices'], d: GameData, dispute?: DisputeResult): GameState | null {
+function plan({ phase, choices, dispute }: Scene, d: GameData): { state: GameState; actions: Action[] } {
+  const target = PHASES.indexOf(phase)
+  if (target < 0) throw new Error('scene: неизвестная фаза')
+  if (dispute !== undefined && phase !== 'court' && phase !== 'end') {
+    throw new Error('dispute: оспаривание доступно только после защиты')
+  }
+  const requested = Object.keys(choices).map((id) => {
+    if (!isChoiceField(id)) throw new Error('неизвестное поле решения')
+    if (PHASES.indexOf(id) >= target) throw new Error(`${id}: к этой сцене решение ещё не принято`)
+    if (skipped(id, choices)) throw new Error(`${id}: до сцены нельзя дойти с пропущенным решением`)
+    return id
+  })
+
+  for (const answers of complete(choices)) {
+    if (skipped(phase, answers) || requested.some((id) => answers[id] !== choices[id])) continue
+    const result = playTo(phase, answers, d, dispute)
+    if (result) return result
+  }
+  throw new Error(`${dispute ? 'dispute' : 'scene'}: до сцены нельзя дойти с выбранными параметрами`)
+}
+
+function playTo(phase: Phase, answers: GameState['choices'], d: GameData, dispute?: DisputeResult) {
   let s = newGame()
+  const actions: Action[] = []
   while (s.phase !== phase) {
     if (s.phase === 'end') return null
     const a = step(s, answers, d, dispute)
     if (!a) return null
     s = act(s, a, d).state
+    actions.push(a)
   }
-  return s
+  return { state: s, actions }
 }
 
 function step(s: GameState, answers: GameState['choices'], d: GameData, dispute?: DisputeResult): Action | null {
-  if (isDecision(s.phase)) return { type: 'choose', option: answers[s.phase]! }
+  if (isDecision(s.phase)) {
+    const option = answers[s.phase]
+    return option === undefined ? null : { type: 'choose', option }
+  }
   if (s.phase === 'defense') {
     if (!dispute) return { type: 'dispute', id: null }
     const pick = disputable(s, d).find((x) => x.result === dispute)

@@ -21,7 +21,7 @@ export const HUNT_DAYS: Record<'target1' | 'target2', string[]> = {
 /** После стольких неудач охота заканчивается сама, чтобы не было тупика. */
 export const MAX_TRIES = 3
 
-export const DECISIONS: Record<DecisionId, { question: string; options: Record<string, string> }> = {
+export const DECISIONS = {
   receive: {
     question: 'Куда принять деньги второй жертвы?',
     options: { same: 'На тот же адрес', fresh: 'На новый адрес' },
@@ -50,7 +50,9 @@ export const DECISIONS: Record<DecisionId, { question: string; options: Record<s
     question: 'Как выводить?',
     options: { now: 'Всё сразу', later: 'Разными суммами, неделями' },
   },
-}
+} satisfies Record<DecisionId, { question: string; options: Record<string, string> }>
+
+export type Choices = { [D in DecisionId]?: keyof (typeof DECISIONS)[D]['options'] }
 
 export const TRUST = {
   start: 50,
