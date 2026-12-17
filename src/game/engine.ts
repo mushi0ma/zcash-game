@@ -63,6 +63,7 @@ export type Action =
   | { type: 'dispute'; id: string | null }
 
 export type GameEvent =
+  | { type: 'open' }
   /** false: эти адреса ни разу не тратили монеты вместе, вывод не засчитан. */
   | { type: 'link'; proven: boolean }
   | { type: 'attack'; target: Victim; result: AttackResult }
@@ -166,6 +167,7 @@ export function act(s: GameState, a: Action, d: GameData): { state: GameState; e
     if (!b.seen.has(a.address)) throw new InvalidAction('этого адреса ещё нет на доске')
     if (b.opened.includes(a.address)) throw new InvalidAction('этот адрес уже открыт')
     next.board.opened.push(a.address)
+    events.push({ type: 'open' })
   } else if (victim && a.type === 'link') {
     const b = boardOf(victim, s, d)
     if (a.a === a.b || !b.seen.has(a.a) || !b.seen.has(a.b)) throw new InvalidAction('нужны два разных адреса с доски')
@@ -274,7 +276,14 @@ export interface Hunt {
   triesLeft: number
 }
 
+export interface Preview {
+  location: 'court'
+  operations: [{ id: 'sealed-1'; opened: false }, { id: 'sealed-2'; opened: false }]
+}
+
 export interface View {
+  /** Два изолированных факта пролога. Ни один идентификатор не является узлом графа. */
+  preview: Preview | null
   phase: Phase
   /** Чьими глазами построен граф. */
   observer: 'player' | 'investigator' | 'court'
@@ -311,6 +320,10 @@ export function view(s: GameState, d: GameData): View {
 
   return {
     phase: s.phase,
+    preview: s.phase === 'prologue' ? {
+      location: 'court',
+      operations: [{ id: 'sealed-1', opened: false }, { id: 'sealed-2', opened: false }],
+    } : null,
     observer: over ? 'court' : hunting ? 'player' : 'investigator',
     graph: board ? board.graph : t ? buildGraph(huntTxs(t, s, d), noFile) : graphOf(steps, hunting ? noFile : over ? courtFile(s, d, false) : policeFile(d), d),
     revealed: over && (key === 'full' || key === 'incoming') ? graphOf(steps, courtFile(s, d, true), d) : null,

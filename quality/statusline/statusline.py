@@ -19,7 +19,7 @@ TOOL = {
         "openai/ui": {"entrypoints": [{"type": "statusline", "resourceUri": URI}]}
     },
 }
-CHECKS = {"statusline": "statusline", "lint": "статика", "test": "тесты", "build": "сборка", "fv": "FV", "verify": "smoke"}
+CHECKS = {"calendar": "календарь", "statusline": "statusline", "lint": "статика", "test": "тесты", "build": "сборка", "fv": "FV", "verify": "smoke"}
 GAME = Path(__file__).resolve().parents[2]
 
 
@@ -81,13 +81,16 @@ def number(value):
 def summary(report):
     tests = report.get("tests")
     details = []
-    if isinstance(tests, dict) and number(tests.get("passed")) and number(tests.get("skipped")):
-        details.append(f"тесты {tests['passed']} ✓, пропущено {tests['skipped']}")
     fv = report.get("fv")
     if isinstance(fv, dict) and all(number(fv.get(key)) for key in ("states", "edges")):
         details.append(f"FV {fv['states']}/{fv['edges']}")
         if all(number(fv.get(key)) for key in ("sessionStates", "sessionEdges")):
             details.append(f"сессия {fv['sessionStates']}/{fv['sessionEdges']}")
+    if isinstance(tests, dict) and number(tests.get("passed")) and number(tests.get("skipped")):
+        details.append(f"тесты {tests['passed']} ✓, пропущено {tests['skipped']}")
+    pending = report.get("calendar")
+    if number(pending) and pending:
+        details.append(f"Р8 · открыто {pending}")
     source = report.get("source")
     if source in ("recorded", "live"):
         details.append(source)
@@ -112,9 +115,9 @@ def render(state):
         current = revision == report.get("revision") and fingerprint(root) == report.get("fingerprint")
     except (OSError, subprocess.SubprocessError):
         return "zcash-game · не удалось сверить отчёт"
-    label = f"zcash-game {branch or 'HEAD'}@{revision[:7]}"
+    label = f"zcash-game@{revision[:7]}"
     if not current:
-        return f"{label} · устарело"
+        return f"{label} {branch} · устарело"
     steps = report["steps"]
     failed = [title for key, title in CHECKS.items() if steps.get(key) == "failed"]
     running = [title for key, title in CHECKS.items() if steps.get(key) == "running"]
@@ -127,7 +130,15 @@ def render(state):
         status = "проверка не завершена"
     else:
         status = "проверки ✓" if not skipped else f"пропущено: {', '.join(skipped)}"
-    return " · ".join([label, status, *summary(report)])
+    fields = [label, status, *summary(report), branch or "HEAD"]
+    version = state.get("app", {}).get("cli_version", "").split(".")
+    if len(version) < 2 or not all(part.isdecimal() for part in version[:2]) or tuple(map(int, version[:2])) < (0, 176):
+        return " · ".join(fields)
+    return {
+        "type": "row",
+        "props": {"gap": 2, "rowGap": 0, "wrap": "wrap"},
+        "children": [{"type": "text", "children": [field]} for field in fields],
+    }
 
 
 def respond(method, params):

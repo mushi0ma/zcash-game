@@ -8,7 +8,7 @@ import unittest
 
 
 PROVIDER = Path(__file__).with_name("statusline.py")
-REQUIRED_CHECKS = ("statusline", "lint", "test", "build", "fv", "verify")
+REQUIRED_CHECKS = ("calendar", "statusline", "lint", "test", "build", "fv", "verify")
 
 
 class StatuslineTest(unittest.TestCase):
@@ -61,10 +61,12 @@ class StatuslineTest(unittest.TestCase):
         self.assertNotIn("error", reply)
         return reply["result"]
 
-    def read_footer(self, cwd=None, direct=False):
+    def read_footer(self, cwd=None, direct=False, version=None):
         path = str(self.nested if cwd is None else cwd)
         thread = {"cwd": path} if direct else {"workspace": {"cwd": path}}
         params = {"uri": self.uri, "_meta": {"com.openai/codex-statusline-state": {"thread": thread}}}
+        if version:
+            params["_meta"]["com.openai/codex-statusline-state"]["app"] = {"cli_version": version}
         [content] = self.request("resources/read", params)["contents"]
         self.assertEqual(content["uri"], self.uri)
         self.assertEqual(content["mimeType"], "application/json")
@@ -75,6 +77,7 @@ class StatuslineTest(unittest.TestCase):
             "revision": self.revision,
             "fingerprint": self.digest,
             "source": "recorded",
+            "calendar": 2,
             "steps": dict.fromkeys(REQUIRED_CHECKS, "passed"),
             "tests": {"passed": 54, "skipped": 1},
             "fv": {"states": 81, "edges": 109, "sessionStates": 13, "sessionEdges": 92},
@@ -91,9 +94,18 @@ class StatuslineTest(unittest.TestCase):
     def test_pass_shows_counts_and_works_from_parent(self):
         self.write_report()
         footer = self.read_footer(self.parent)
-        for fragment in (self.revision[:7], "проверки ✓", "тесты 54 ✓, пропущено 1", "FV 81/109", "сессия 13/92", "recorded"):
+        for fragment in (self.revision[:7], "проверки ✓", "тесты 54 ✓, пропущено 1", "FV 81/109", "сессия 13/92", "Р8 · открыто 2", "recorded"):
             self.assertIn(fragment, footer)
         self.assertEqual(self.read_footer(), footer)
+        self.assertEqual(self.read_footer(version="unknown"), footer)
+        row = self.read_footer(version="0.176.0")
+        self.assertEqual(row["type"], "row")
+        self.assertEqual(row["props"]["wrap"], "wrap")
+        fields = [item["children"][0] for item in row["children"]]
+        self.assertIn("FV 81/109", fields)
+        self.assertIn("сессия 13/92", fields)
+        self.assertIn("сессия 13/92", "  ".join(fields)[:72])
+        self.assertEqual(" · ".join(fields), footer)
 
     def test_running_failed_skipped_and_partial(self):
         for steps, complete, expected in [

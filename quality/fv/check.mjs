@@ -138,6 +138,19 @@ async function checkEarlyDisclosure(scratch, edges) {
   })
 }
 
+async function checkPreviewControl(scratch, edges) {
+  const copy = join(scratch, 'opened-preview')
+  copyGame(copy)
+  const engine = join(copy, 'src/game/engine.ts')
+  const source = readFileSync(engine, 'utf8')
+  const mask = "id: 'sealed-1', opened: false"
+  assert.equal(source.split(mask).length, 2, 'Обновите контроль закрытой операции в прологе')
+  writeFileSync(engine, source.replace(mask, "id: 'sealed-1', opened: true"))
+  await assert.rejects(replay({ root: copy, edges, disclosureOnly: true }), {
+    code: 'ERR_ASSERTION', message: /^PreviewGate: prologue/,
+  })
+}
+
 async function checkStaleControl(scratch) {
   const copy = join(scratch, 'stale-dispatch')
   copyGame(copy)
@@ -168,6 +181,7 @@ try {
   const { boards, routes, trials, representatives } = await checkEngine(gameGraph)
   checkRoundTrips(runtime, representatives)
   await checkEarlyDisclosure(scratch, gameGraph.edges)
+  await checkPreviewControl(scratch, gameGraph.edges)
   await checkStaleControl(scratch)
   const cache = join(root, '.quality')
   mkdirSync(cache, { recursive: true })
@@ -177,11 +191,12 @@ try {
     sessionStates: sessionGraph.states.size,
     sessionEdges: sessionGraph.edges.size,
   }) + '\n')
-  console.log(`TLC 1.7.4 · Game: ${gameGraph.states.size} состояние, ${gameGraph.edges.size} переходов · 8 проверок прошли`)
+  console.log(`TLC 1.7.4 · Game: ${gameGraph.states.size} состояние, ${gameGraph.edges.size} переходов · 9 проверок прошли`)
   console.log(`TLC 1.7.4 · Session: ${sessionGraph.states.size} состояний, ${sessionGraph.edges.size} размеченных перехода · 4 проверки прошли`)
   console.log(`Движок · ${boards} досок, ${routes} маршрутов, ${trials} исхода суда`)
   console.log(`Сохранения · восстановлены представители ${representatives.size} состояния игры`)
   console.log('Отрицательный контроль · DisclosureGate обнаружил раннее раскрытие в account')
+  console.log('Отрицательный контроль · PreviewGate обнаружил открытую операцию в прологе')
   console.log('Отрицательный контроль · StaleTurn обнаружил принятый ход с ревизией до сброса')
 } finally {
   rmSync(scratch, { recursive: true, force: true })

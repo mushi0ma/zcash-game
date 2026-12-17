@@ -4,6 +4,7 @@
 
 ## Подфункции
 
+- `V1-browser` проверяет данные пролога во всех 13 фазах.
 - `V2` проверяет границу раскрытия, отказ, ключ на входящие и полный ключ после переноса счёта.
 - `V3-browser` сверяет состояние после возражения и точный остаток в финале.
 - `V4-unreachable` проверяет отказ на недостижимой сцене и на ещё не принятом решении.
@@ -18,6 +19,7 @@
 
 | Путь | Наблюдаемый результат |
 |---|---|
+| `check.html?scene=prologue` | `observer=player`, `preview.location=court`, только два маркера `sealed-1` и `sealed-2` с `opened=false`. Граф пуст, `revealed=null`, `verdict=null` |
 | `check.html?scene=defense&hide=separate&key=refuse` | `revealed=null` |
 | `check.html?scene=defense&hide=separate&key=incoming` | В раскрытых платежах ровно одна записка |
 | `check.html?scene=account&hide=together&key=full` | `revealed=null` до защиты |
@@ -29,6 +31,7 @@
 
 ## Особенности
 
+- После пролога во всех фазах `preview=null`.
 - Сцена дополняет неуказанные решения допустимыми ответами. Для сравнения веток фиксируй интересующие решения в URL.
 - CLI показывает остаток в TAZ с точностью до восьми знаков. В JSON финала остаток указан в zatoshi.
 

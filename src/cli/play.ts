@@ -3,7 +3,8 @@
 import { createInterface } from 'node:readline/promises'
 import type { Graph } from '../core/types.ts'
 import { ENDINGS, DECISIONS, TARGETS } from '../game/content.ts'
-import { act, newGame, view, type Action, type AttackResult } from '../game/engine.ts'
+import type { Action, AttackResult } from '../game/engine.ts'
+import { Session } from '../game/session.ts'
 import { loadData, source } from './data.ts'
 
 const data = loadData()
@@ -46,10 +47,11 @@ const ANSWERS: Record<AttackResult, string> = {
 }
 
 console.log(`zcash-game, проверка логики. Расшифровка: ${source === 'live' ? 'настоящим ключом' : 'сохранённая'}`)
-let s = newGame()
+const session = new Session(data)
 for (;;) {
-  const v = view(s, data)
+  const { view: v, revision } = session.current()
   console.log(`\n── ${v.phase} · глазами: ${v.observer} · доверие сообщника ${v.trust}`)
+  if (v.preview) console.log('   Зал суда · закрытые операции без установленной связи', v.preview.operations.map(() => '[????]').join('  '))
   if (v.target) console.log(`${TARGETS[v.target.id].name}. ${TARGETS[v.target.id].intel} Адрес ${v.target.address.slice(0, 14)}…`)
   if (v.hunt) {
     for (const t of v.hunt.txs) console.log(`   ${new Date(t.at * 1000).toISOString().slice(0, 10)}  ${t.from.map(short).join(' + ')} → ${t.to.map((o) => `${short(o.address)}  ${taz(o.value)}`).join(', ')}`)
@@ -109,11 +111,9 @@ for (;;) {
     await ask(['Дальше'])
     a = { type: 'continue' }
   }
-  let r
-  try {
-    r = act(s, a, data)
-  } catch (e) {
-    console.log(`Нельзя: ${(e as Error).message}.`)
+  const r = session.dispatch(a, revision)
+  if (!r.accepted) {
+    console.log(`Нельзя: ${r.message ?? r.reason}.`)
     continue
   }
   for (const e of r.events) {
@@ -122,6 +122,5 @@ for (;;) {
     if (e.type === 'attack') console.log(ANSWERS[e.result])
     if (e.type === 'out-of-tries') console.log('Попытки кончились.')
   }
-  s = r.state
 }
 rl?.close()

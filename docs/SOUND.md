@@ -31,16 +31,17 @@ const sound = createSound()
 button.onclick = () => {
   sound.unlock()                 // браузер разрешает звук только после клика, вызывать можно каждый раз
   sound.play('click')
-  const r = act(state, action, data)
+  const r = game.dispatch(action, frame.revision)
+  if (!r.accepted) return
   sound.react(r.events)          // звуки хода
-  sound.ambience(view(r.state, data).observer)   // фон сцены
+  sound.ambience(r.view.observer)   // фон сцены
 }
 ```
 
 | Метод | Что делает |
 |---|---|
 | `unlock()` | включает звук. До него остальные вызовы ничего не делают |
-| `play(id)` | играет один звук. `click`, `open` и `reveal` запускает сам интерфейс: у движка таких событий нет |
+| `play(id)` | играет один звук. `click` и `reveal` запускает сам интерфейс. Звук `open` приходит через `react` после принятого хода |
 | `react(events)` | выбирает звуки по событиям хода: самые важные, не больше двух |
 | `ambience(id)` | плавно меняет фон: `player`, `investigator`, `court` или `null` для тишины |
 | `setVolume(channel, value)` | громкость от 0 до 1, каналы `master`, `effects`, `ambience` |

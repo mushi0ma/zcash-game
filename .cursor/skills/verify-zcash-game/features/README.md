@@ -9,6 +9,7 @@
 | [V3. Защита и приговор](cli.md) | `pnpm play`, `check.html?scene=court`, `check.html?scene=end` |
 | [V4. Утилиты](sound.md) | `check.html`, `sound.html`, `sound.html?check` |
 | [V5. Отладочная песочница](debug.md) | `debug.html` на Vite, 404 на сервере `dist/` |
+| [V6. Автосохранение](save.md) | Браузерный адаптер `web/game-save.ts` на Vite |
 
 Начни с [диагностики](../SKILL.md#диагностика). Пути сборки отсчитывай от `/verify/nested/`, путь песочницы — от корня Vite. CLI запускай с `WALLETS_DIR=/dev/null`. Для повторного прохода используй чистый профиль. Записывай в `.quality/verify/` только действия и наблюдаемые фазы, счётчики или статусы.
 

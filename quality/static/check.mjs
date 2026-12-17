@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { debtRules, fixes, inspectSecretContents, inspectSecretPath, inspectSource } from './rules.mjs'
 
@@ -45,6 +46,16 @@ function worktreeFile(file) {
   return readFileSync(path)
 }
 
+export function shrinksCalendar(before, after) {
+  const remaining = [...before]
+  return after.every(item => {
+    const index = remaining.findIndex(previous => isDeepStrictEqual(previous, item))
+    if (index < 0) return false
+    remaining.splice(index, 1)
+    return true
+  })
+}
+
 function check(base) {
   const revision = git('rev-parse', '--verify', '--end-of-options', `${base}^{commit}`).trim()
   const baseFiles = entries(git('ls-tree', '-r', '--name-only', '-z', revision))
@@ -71,6 +82,10 @@ function check(base) {
     if (sourceFile(file)) findings.push(...inspectSource(file, body))
   }
 
+  const calendar = 'quality/calendar/baseline.json'
+  if (baseFiles.includes(calendar) && !shrinksCalendar(JSON.parse(baseFile(calendar)), JSON.parse(readFileSync(resolve(root, calendar), 'utf8')))) {
+    problems.push(calendar + ' · нельзя добавлять новые отклонения Р8. Исправьте даты или условия сценария.')
+  }
   problems.push(...compareDebt(findings, baseline, maximum))
   if (problems.length) {
     for (const problem of problems) console.error(problem)
