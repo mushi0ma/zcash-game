@@ -88,6 +88,26 @@ export class Session {
     return JSON.stringify({ version: VERSION, dataset: this.#data.dataset, actions: this.#moves })
   }
 
+  #replay(move: unknown) {
+    const action = decode(move, this.#view)
+    if (!action) return null
+    const count = this.#moves.length
+    const result = this.dispatch(action, this.#revision)
+    if (!result.accepted || this.#moves.length !== count + 1) return null
+    return { action: action.type, view: result.view, events: result.events }
+  }
+
+  /** Кадры сохранённого префикса без изменения текущей сессии. */
+  *history() {
+    const moves = this.#moves.slice()
+    const replay = new Session(this.#data)
+    for (const move of moves) {
+      const entry = replay.#replay(move)
+      if (!entry) throw new Error('Записанный ход больше недоступен')
+      yield { ...entry, checkpoint: replay.export() }
+    }
+  }
+
   #replace(other: Session): Accepted {
     this.#state = other.#state
     this.#view = other.#view
@@ -120,9 +140,7 @@ export class Session {
     if (!Array.isArray(save.actions) || save.actions.length > limit) return this.#reject('invalid-save')
     const candidate = new Session(this.#data)
     for (const move of save.actions) {
-      const action = decode(move, candidate.#view)
-      if (!action || !candidate.dispatch(action, candidate.#revision).accepted ||
-          candidate.#moves.length !== candidate.#revision) return this.#reject('invalid-save')
+      if (!candidate.#replay(move)) return this.#reject('invalid-save')
     }
     return this.#replace(candidate)
   }
