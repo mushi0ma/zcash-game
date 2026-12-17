@@ -11,3 +11,6 @@ accounts.json
 *.uivk
 .env*
 __pycache__/
+
+# Только локальные отчёты проверок и кэш TLC
+.quality/

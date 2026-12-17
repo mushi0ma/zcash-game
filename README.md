@@ -56,3 +56,5 @@ TypeScript, Vite, librustzcash, wasm-bindgen. Транзакции отправ�
 - [Как подключить интерфейс](docs/ENGINE.md)
 - [Звук](docs/SOUND.md)
 - [Данные, граф и транзакции](docs/DATA.md)
+
+[Проверка изменений и границы FV](docs/QUALITY.md)

@@ -1,0 +1,244 @@
+import assert from 'node:assert/strict'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { isMainThread, parentPort, workerData } from 'node:worker_threads'
+
+const fields = ['phase', 'misses', 'hide', 'key', 'account', 'cash', 'access', 'replies']
+const encode = (record) => fields.map((field) => record[field] ?? '-').join('|')
+const edge = (from, to) => from + ' → ' + to
+
+export function readGraph(dot) {
+  const nodes = new Map()
+  for (const [, id, label] of dot.matchAll(/^(-?\d+) \[label="(\/.+)"/gm)) {
+    const pairs = [...label.replaceAll('\\"', '"').matchAll(/(\w+) = (?:"([^"]+)"|(\d+))/g)]
+    const record = Object.fromEntries(pairs.map(([, name, str, num]) => [name, str ?? num]))
+    assert.deepEqual(Object.keys(record).sort(), [...fields].sort())
+    nodes.set(id, encode(record))
+  }
+
+  const edges = new Set()
+  // Дуги ожидания из TLC без метки действия не входят в Next.
+  for (const [, from, to] of dot.matchAll(/^(-?\d+) -> (-?\d+) \[label=/gm)) {
+    assert(nodes.has(from) && nodes.has(to), 'TLC DOT: неизвестное состояние')
+    edges.add(edge(nodes.get(from), nodes.get(to)))
+  }
+  return { states: new Set(nodes.values()), edges }
+}
+
+const openNotes = (graph) => graph.nodes
+  .filter((node) => node.kind === 'sealed' && node.opened)
+  .map((node) => node.txid)
+  .sort()
+
+export async function replay({ root, edges, firstMisses, disclosureOnly = false }) {
+  // Под обычным файлом загрузчик не найдёт файлы с ключами.
+  process.env.WALLETS_DIR = join(root, 'data', 'scenario.json')
+  const { loadData, source } = await import(pathToFileURL(join(root, 'src/cli/data.ts')))
+  assert.equal(source, 'recorded')
+  const { act, view, newGame, stepsOf, restore } = await import(pathToFileURL(join(root, 'src/game/engine.ts')))
+  const data = loadData()
+  const seen = new Set()
+  const actual = new Set()
+  const tryStep = (state, action) => act(state, action, data)
+
+  function observe(state) {
+    const current = view(state, data)
+    const { key, account } = state.choices
+    const trial = ['defense', 'court', 'end'].includes(state.phase)
+    const hasKey = key === 'full' || key === 'incoming'
+    const model = encode({
+      ...state.choices,
+      phase: state.phase,
+      misses: current.hunt?.tried.length ?? 0,
+      access: current.revealed ? key : '-',
+      replies: ['court', 'end'].includes(state.phase) ? 1 : 0,
+    })
+    seen.add(model)
+
+    assert.deepEqual(restore(JSON.stringify(state)), state)
+    assert(current.trust >= 0 && current.trust <= 100)
+    assert(current.time === null || [1, 2, 3].includes(current.time))
+    if (current.progress) assert(Object.values(current.progress).every((value) => value >= 0 && value <= 1))
+    assert.equal(openNotes(current.graph).length, 0)
+    assert(!current.graph.payments.some((payment) => payment.source === 'key' || payment.memo))
+    assert.equal(Boolean(current.revealed), trial && hasKey, 'DisclosureGate: ' + model)
+
+    if (current.revealed) {
+      const visible = stepsOf(state, data)
+      const txids = new Set(visible.map((item) => data.txids[item.id]))
+      const permitted = data.disclose(key).txs
+        .filter((tx) => txids.has(tx.txid) && tx.notes.length)
+        .map((tx) => tx.txid)
+        .sort()
+      assert.deepEqual(openNotes(current.revealed), permitted)
+      for (const item of visible) {
+        if (item.id.startsWith('t3_') || (account === 'move' && /^(now_|later_)/.test(item.id))) {
+          assert(!permitted.includes(data.txids[item.id]))
+        }
+      }
+      const payments = current.revealed.payments.filter((payment) => payment.source === 'key')
+      assert(payments.every((payment) => permitted.includes(payment.txid)))
+      if (key === 'incoming') {
+        assert(payments.every((payment) => payment.to === 'wallet:player' && payment.from === 'tx:' + payment.txid))
+      }
+    }
+    return { state, view: current, model }
+  }
+
+  function step(from, action) {
+    const before = JSON.stringify(from.state)
+    const result = tryStep(from.state, action)
+    assert.equal(JSON.stringify(from.state), before)
+    const to = observe(result.state)
+    const transition = edge(from.model, to.model)
+    assert(edges.has(transition), 'TLC: ' + transition)
+    actual.add(transition)
+    return { ...to, events: result.events }
+  }
+
+  function letters(hunt) {
+    return hunt.payees.flatMap(({ address }) => hunt.amounts
+      .flatMap((amount) => hunt.days.map((day) => ({ type: 'attack', as: address, amount, day }))))
+  }
+
+  function hunt(from, misses) {
+    let current = from
+    for (let i = 0; i <= Math.min(2, misses); i++) {
+      const board = current.view.hunt
+      const good = i === misses
+      assert(board && board.triesLeft === 3 - i)
+      step(current, { type: 'link', a: current.view.target.address, b: board.payees[0].address })
+      const letter = letters(board).find((option) => {
+        if (board.tried.some((past) => option.day === past.day && option.amount === past.amount && option.as === past.as)) {
+          return false
+        }
+        return tryStep(current.state, option).events.some((event) => event.type === 'attack' && (event.result === 'ok') === good)
+      })
+      assert(letter)
+      current = step(current, letter)
+      if (!good && i < 2) assert.throws(() => tryStep(current.state, letter))
+      assert.equal(current.events.some((event) => event.type === 'out-of-tries'), !good && i === 2)
+    }
+    return current
+  }
+
+  function auditBoards(begin) {
+    const pending = [begin]
+    const keys = new Set()
+    let pitches = 0
+    let fewestMisses = Infinity
+    while (pending.length) {
+      const state = pending.pop()
+      const board = view(state, data).hunt
+      const id = JSON.stringify([board.opened.toSorted(), board.linked.map((pair) => pair.toSorted()).sort()])
+      if (keys.has(id)) continue
+      keys.add(id)
+
+      const addresses = [...new Set(board.txs.flatMap((tx) => [...tx.from, ...tx.to.map((out) => out.address)]))]
+      for (const [i, a] of addresses.entries()) {
+        if (!board.opened.includes(a)) pending.push(tryStep(state, { type: 'open', address: a }).state)
+        for (const b of addresses.slice(i + 1)) {
+          if (board.linked.some((pair) => pair.includes(a) && pair.includes(b))) continue
+          const result = tryStep(state, { type: 'link', a, b })
+          if (result.events.some((event) => event.type === 'link' && event.proven)) pending.push(result.state)
+          else assert.deepEqual(state, result.state)
+        }
+      }
+
+      let hits = 0
+      const options = letters(board)
+      for (const option of options) {
+        const result = tryStep(state, option)
+        if (result.events.some((event) => event.type === 'attack' && event.result === 'ok')) hits++
+      }
+      assert(hits >= 1)
+      pitches += options.length
+      fewestMisses = Math.min(fewestMisses, options.length - hits)
+    }
+    return { boards: keys.size, pitches, fewestMisses }
+  }
+
+  function walk(current, routes, endings) {
+    if (current.view.decision) {
+      for (const { id } of current.view.decision.options) {
+        walk(step(current, { type: 'choose', option: id }), routes, endings)
+      }
+      return
+    }
+    if (current.state.phase === 'hunt:target3') {
+      assert.equal(current.view.hunt, null)
+      const { nodes, payments, links } = current.view.graph
+      assert.deepEqual([nodes.length, payments.length, links.length], [2, 0, 0])
+      walk(step(current, { type: 'continue' }), routes, endings)
+      return
+    }
+
+    assert.equal(current.state.phase, 'defense')
+    const choices = current.state.choices
+    assert.equal(Object.hasOwn(choices, 'account'), choices.hide !== 'public' && choices.key === 'full')
+    assert.equal(Object.hasOwn(choices, 'cash'), choices.hide !== 'public')
+    const ids = stepsOf(current.state, data).map((item) => item.id)
+    assert(['accomplice_share', 'accomplice_asks'].every((id) => ids.includes(id)))
+    assert.equal(ids.filter((id) => id.startsWith('later_')).length, choices.cash === 'later' ? current.view.time : 0)
+
+    const replies = []
+    for (const pick of [null, ...current.view.disputes]) {
+      const court = step(current, { type: 'dispute', id: pick?.id ?? null })
+      assert.throws(() => tryStep(court.state, { type: 'dispute', id: null }))
+      const end = step(court, { type: 'continue' })
+      assert.equal(end.state.phase, 'end')
+      assert.throws(() => tryStep(end.state, { type: 'continue' }))
+      // Done в TLC означает завершение, которому в движке соответствует отказ на действие.
+      actual.add(edge(end.model, end.model))
+
+      const verdict = court.view.verdict
+      assert.deepEqual(verdict, end.view.verdict)
+      assert(verdict.years >= 2 && verdict.years <= 10)
+      const money = verdict.money
+      assert.equal(money.found, verdict.charges.find((charge) => charge.id === 'laundering').status === 'proven')
+      assert.equal(money.kept, money.found ? 0 : Math.round(money.out * (choices.dest === 'drop' ? 0.7 : 1)))
+      assert(0 <= money.kept && money.kept <= money.out && money.out < money.stolen)
+
+      const response = court.events.find((event) => event.type === 'dispute')?.result ?? 'silent'
+      assert.equal(verdict.caught, response === 'caught')
+      if (choices.key === 'refuse') assert(!verdict.caught)
+      if (verdict.caught) assert.equal(verdict.years, current.view.verdict.years + 1)
+      else assert(verdict.years <= current.view.verdict.years)
+
+      endings.add(verdict.ending)
+      replies.push([pick?.text ?? 'Молчание', response])
+    }
+    const route = JSON.stringify(choices)
+    assert(!routes.has(route), 'Повтор маршрута: ' + route)
+    routes.set(route, replies)
+  }
+
+  const first = step(observe(newGame()), { type: 'continue' })
+  if (disclosureOnly) {
+    let current = hunt(hunt(first, 0), 0)
+    for (const action of [
+      { type: 'choose', option: 'same' },
+      { type: 'continue' },
+      { type: 'choose', option: 'drop' },
+      { type: 'choose', option: 'together' },
+      { type: 'choose', option: 'full' },
+    ]) {
+      current = step(current, action)
+    }
+    assert.equal(current.state.phase, 'account')
+    return
+  }
+
+  const second = hunt(first, firstMisses)
+  const boards = firstMisses === 0 ? [auditBoards(first.state), auditBoards(second.state)] : null
+  const rows = []
+  const endings = new Set()
+  for (let secondMisses = 0; secondMisses <= 3; secondMisses++) {
+    const routes = new Map()
+    walk(hunt(second, secondMisses), routes, endings)
+    rows.push(routes)
+  }
+  return { seen, actual, boards, rows, endings }
+}
+
+if (!isMainThread) parentPort.postMessage(await replay(workerData))
