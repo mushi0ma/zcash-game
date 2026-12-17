@@ -27,6 +27,7 @@ const cliEndings = [
   { id: 'pair-second', options: [2, 3, 3, 1, 3, 1], years: 7, ending: 'Ключ не понадобился: хватило того, что было открыто.' },
   { id: 'caught', options: [1, 2, 1, 1, 2, 2, 1], years: 10, ending: 'Ключ раскрыл всё.' },
 ]
+const cliEvidence = [1, 1, 2, 2, 2, 2, 4, 2, 5, 2, 4, 2, 1, 1, 2, 2, 2, 1, 1, 3, 3, 2, 1, 1]
 const cliHunt = [1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 3, 1, 2, 1, 2, 3, 2, 1, 4, 1, 1, 2, 2, 2, 1, 1, 3, 3, 2, 1, 1]
 const exec = promisify(execFile)
 
@@ -270,6 +271,17 @@ async function checkHunt() {
   return { exitCode: 0, tries, duplicateRejected, exhausted, linked, finished: true }
 }
 
+async function checkVisibleEvidence() {
+  const stdout = await runCli(cliEvidence)
+  const replies = stdout.split('\n').filter(line => line.startsWith('Не доказано:') || line.startsWith('Засчитано:'))
+  requireThat(replies.length === 2 && replies[0] === 'Не доказано: в открытых операциях общего входа пока нет.'
+    && replies[1] === 'Засчитано: они тратили монеты вместе.', 'Проверка пары до и после открытия должна объяснять пределы наблюдения.')
+  const labels = [...stdout.matchAll(/^   T5 · .*? (A\d+) \+ (A\d+) →/gm)]
+  requireThat(labels.length === 4 && labels.every(m => m[1] === 'A1' && m[2] === 'A4'),
+    'Общий платёж T5 должен сохранять метки при раскрытии новых операций.')
+  return { exitCode: 0, labelsStable: true, rechecked: true }
+}
+
 async function checkIncompleteCli() {
   try {
     await exec(process.execPath, ['src/cli/play.ts', '1'], { cwd: root, env: { ...process.env, WALLETS_DIR: '/dev/null' }, timeout: 15_000 })
@@ -371,6 +383,7 @@ try {
       }
     }
     await record('V1-cli', ['WALLETS_DIR=/dev/null', 'pnpm play', cliHunt], checkHunt)
+    await record('V1-cli-evidence', ['WALLETS_DIR=/dev/null', 'pnpm play', cliEvidence], checkVisibleEvidence)
     await record('V1-cli-incomplete', ['WALLETS_DIR=/dev/null', 'pnpm play', [1]], checkIncompleteCli)
     for (const ending of cliEndings) {
       await record(`V3-cli-${ending.id}`, ['WALLETS_DIR=/dev/null', 'pnpm play', [...cliPrologue, ...ending.options]], () => checkEnding(ending))

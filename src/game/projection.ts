@@ -1,8 +1,27 @@
 import type { NodeId } from '../core/types.ts'
-import type { View } from './engine.ts'
+import type { Hunt, View } from './engine.ts'
 
 type Pair = [NodeId, NodeId]
 export type SceneView = ReturnType<typeof projectScene>
+
+/** Порядок обнаружения восстанавливается из открытых адресов даже после вставки более раннего платежа. */
+function huntLabels(hunt: Hunt) {
+  const addresses = new Map<string, string>()
+  const transactions = new Map<string, string>()
+  for (const opened of hunt.opened) {
+    if (!addresses.has(opened)) addresses.set(opened, 'A' + (addresses.size + 1))
+    for (const tx of hunt.txs) {
+      if (transactions.has(tx.txid)) continue
+      const participants = [...tx.from, ...tx.to.map(o => o.address)]
+      if (!participants.includes(opened)) continue
+      transactions.set(tx.txid, 'T' + (transactions.size + 1))
+      for (const address of participants) {
+        if (!addresses.has(address)) addresses.set(address, 'A' + (addresses.size + 1))
+      }
+    }
+  }
+  return { addresses: Object.fromEntries(addresses), transactions: Object.fromEntries(transactions) }
+}
 
 /** Один снимок для отрисовки. Индексы улик действуют только в ревизии исходного View. */
 export function projectScene(view: View, reveal = false) {
@@ -34,7 +53,8 @@ export function projectScene(view: View, reveal = false) {
   return structuredClone({
     phase: view.phase, observer: view.observer, preview: view.preview,
     mode, canReveal: Boolean(view.revealed), graph,
-    target: view.target, hunt: view.hunt, decision: view.decision, account: view.account,
+    target: view.target, decision: view.decision, account: view.account,
+    hunt: view.hunt && { ...view.hunt, labels: huntLabels(view.hunt) },
     canContinue: view.canContinue, trust: view.trust, time: view.time, progress: view.progress,
     disputes, verdict, lessons: view.lessons,
   })
