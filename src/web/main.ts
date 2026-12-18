@@ -6,6 +6,7 @@ import { turning } from './turning.ts'
 import { huntText } from './hunt/text.ts'
 import { messages } from './hunt/letter.ts'
 import { trial } from './trial.ts'
+import { icon } from './elements.ts'
 import { trail, chapterName } from './trail.ts'
 import { setupAmbience } from './hunt/ambience.ts'
 import { closeBook, confirmRestart, showHunt, showMenu, type HuntUpdate } from './hunt/book.ts'
@@ -66,6 +67,19 @@ function response(events: GameEvent[], locale: Language) {
   return letter.result === 'ok' ? message : message + ' ' + text.hint
 }
 
+function stillFrame(name: 'court-04' | 'damir-05' | 'damir-kept' | 'damir-broken') {
+  const shot = new Image()
+  shot.className = name
+  shot.alt = ''
+  shot.onerror = () => shot.remove()
+  shot.src = import.meta.env.BASE_URL + 'hunt/art/' + name + '.png'
+  return shot
+}
+
+function usable(shot: HTMLImageElement | null): shot is HTMLImageElement {
+  return !!shot && (!shot.complete || shot.naturalWidth > 0)
+}
+
 function play(game: ReturnType<typeof openGame>) {
   const reset = () => {
     game.reset()
@@ -88,6 +102,11 @@ function play(game: ReturnType<typeof openGame>) {
     if (repeat) {
       event.preventDefault()
       event.stopPropagation()
+      // Браузер уже мог перевести фокус на следующую кнопку до события click.
+      if (touch && previous && phase !== previous.phase) {
+        const title = after.hidden ? byId('hero') : moment.querySelector('h1')
+        title?.focus({ preventScroll: true })
+      }
       return
     }
     previous = touch ? { x, y, at, phase } : undefined
@@ -100,6 +119,7 @@ function play(game: ReturnType<typeof openGame>) {
     const { view, revision, status } = game.current()
     const frame = projectScene(view)
     const hunt = frame.hunt
+    const arriving = events.some(event => event.type === 'phase' && event.phase === frame.phase)
     function send(action: Action) {
       const result = game.dispatch(action, revision)
       if (!result.accepted) {
@@ -128,6 +148,8 @@ function play(game: ReturnType<typeof openGame>) {
     after.classList.toggle('turning-active', turn)
     byId('chapter-bar').hidden = turn
     stage.hidden = !hunt
+    if (!hunt) stage.classList.remove('first-look')
+    else if (arriving && frame.phase === 'hunt:target1') stage.classList.add('first-look')
     cover.hidden = !frame.preview
     after.hidden = Boolean(hunt || frame.preview)
     moment.replaceChildren()
@@ -163,6 +185,7 @@ function play(game: ReturnType<typeof openGame>) {
 
     if (frame.preview) {
       const { operations } = frame.preview
+      if (!cover.querySelector('.court-04')) cover.prepend(stillFrame('court-04'))
       showIntro(byId('intro-card'), text => {
         showWarning(text)
         byId('chapter').textContent = text.chapter
@@ -172,7 +195,7 @@ function play(game: ReturnType<typeof openGame>) {
         byId('operations').replaceChildren(...operations.map((op, i) => {
           const item = document.createElement('span')
           item.dataset.operation = op.id
-          item.textContent = text.operation(String(i + 1).padStart(2, '0'))
+          item.append(icon('turn-locked'), text.operation(String(i + 1).padStart(2, '0')))
           return item
         }))
       })
@@ -211,11 +234,15 @@ function play(game: ReturnType<typeof openGame>) {
         else if (view.disputes[index]) send({ type: 'dispute', id: view.disputes[index].id })
       }
       const draft: { index?: number | null } = {}
+      const pact = events.find(event => event.type === 'pact')
+      const portrait = frame.phase === 'key' ? stillFrame('damir-05') : null
+      const reaction = pact && pact.status !== 'pending' ? stillFrame(`damir-${pact.status}`) : null
       let revealed = false
       function reveal(show: boolean) {
         if (game.current().revision !== revision) return
         revealed = show
         draw()
+        if (show) moment.querySelector('.trial-record')?.classList.add('compare-in')
         moment.querySelector<HTMLElement>('[data-reveal]')?.focus()
       }
       function draw() {
@@ -226,6 +253,8 @@ function play(game: ReturnType<typeof openGame>) {
         const scene = frame.verdict
           ? trial(revealed ? projectScene(view, true) : frame, reveal, answer, proceed, draft, language)
           : trail(frame, events, choose, language)
+        if (usable(portrait)) scene.prepend(portrait)
+        if (usable(reaction)) scene.querySelector('[data-promise]')?.prepend(reaction)
         moment.replaceChildren(scene)
         const file = scene.querySelector<HTMLDetailsElement>('.trial-ledger')
         if (file && scroll !== null) {
@@ -236,6 +265,7 @@ function play(game: ReturnType<typeof openGame>) {
       languagePicker(byId('chapter-bar'), draw)
       draw()
     }
+    if (arriving) moment.firstElementChild?.classList.add('arrive')
     window.scrollTo(0, 0)
     moment.querySelector('h1')?.focus({ preventScroll: true })
   }

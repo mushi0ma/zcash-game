@@ -4,8 +4,8 @@
 .turning .turn-world,.turning .bureau{position:absolute;top:50%;width:max(100cqw,177.68cqh);aspect-ratio:1672/941;transform:translateY(-50%)}
 .turning .turn-world{right:0}
 .turning .bureau{left:0}
-.turning .turn-home{animation:turn-open .66s ease-out both}
-.turning .turn-office{animation:turn-arrive .58s cubic-bezier(.15,.7,.25,1) both;transform-origin:86% 43%}
+.turning.arrive .turn-home{animation:turn-open .5s ease-out backwards}
+.turning.arrive .turn-office{animation:turn-open .85s ease-out backwards}
 .turning .lamp{background:radial-gradient(ellipse 22% 23% at 14% 63%,#ff811826,transparent 86%);mix-blend-mode:screen;animation:turn-pulse 7s ease-in-out infinite alternate}
 .turning .reflection{background:radial-gradient(ellipse 32% 15% at 27% 53%,#9edafe20,transparent),radial-gradient(ellipse 23% 6% at 51% 65%,#b4ecff22,transparent);mix-blend-mode:screen;animation:turn-pulse 5.5s ease-in-out infinite alternate}
 .turning .turn-shade{background:linear-gradient(0deg,#030911ee 0%,#060a12a1 18%,transparent 33%),radial-gradient(ellipse 65% 27% at 24% 101%,#05080ffa,#090b13a3 75%,transparent),radial-gradient(ellipse 78% 73% at 50% 43%,transparent 50%,#0307149c),linear-gradient(#080f1824,transparent 30%);transition:opacity .3s}
@@ -30,7 +30,7 @@ body[data-phase=dest] .turning .turn-shade{background:linear-gradient(0deg,#0207
 .turning .monitors [data-choice]:hover .gem,.turning .monitors [data-choice]:focus-visible .gem{transform:scale(1.105)}
 .turning .monitors [data-choice]:focus-visible{outline-offset:-9px}
 .turning .monitors [data-choice]:active .gem{transform:scale(.92)}
-.turning .sealed{color:#badce5;animation:turn-lock-in .2s ease-out both;font-size:clamp(16px,1.27cqw,25px);font-weight:400;letter-spacing:.01em}
+.turning .sealed{color:#badce5;font-size:clamp(16px,1.27cqw,25px);font-weight:400;letter-spacing:.01em}
 .turning .sealed svg{width:clamp(49px,6.5cqh,96px);height:auto;aspect-ratio:82/90;stroke-width:2.3;filter:drop-shadow(0 0 10px #94c9e665)}
 body[data-phase="hunt:target3"] .turning .narration{bottom:calc(var(--floor) + 42px)}
 .turning .known{position:absolute;left:var(--gutter);bottom:var(--floor);display:flex;align-items:center;gap:14px;color:#cee0e8;font:400 clamp(15px,1.18cqw,21px) var(--ui);text-shadow:0 1px 4px black;animation:turn-words .4s ease-out}
@@ -39,7 +39,7 @@ body[data-phase="hunt:target3"] .turning .narration{bottom:calc(var(--floor) + 4
 .turning [data-next] svg,.turning .destinations [data-choice] svg:last-child{width:39px;height:22px;transition:transform .23s}
 .turning .destinations [data-choice]:hover,.turning [data-next]:hover{color:#fff4dc;background:linear-gradient(95deg,transparent,#dca45919,transparent)}
 .turning .destinations [data-choice]:hover svg:last-child,.turning [data-next]:hover svg{transform:translateX(6px)}
-.turning .readings{position:absolute;left:calc(var(--w)*.128);top:calc(50% - var(--w)*.029);width:var(--office);height:calc(var(--w)*.102);transform:translateY(-50%);display:grid;grid-template-columns:repeat(3,1fr);align-items:center;text-align:center;gap:1.2%;color:var(--ice);text-shadow:0 0 14px #77c2f348;font-family:var(--ui);animation:turn-light .76s ease-out both}
+.turning .readings{position:absolute;left:calc(var(--w)*.128);top:calc(50% - var(--w)*.029);width:var(--office);height:calc(var(--w)*.102);transform:translateY(-50%);display:grid;grid-template-columns:repeat(3,1fr);align-items:center;text-align:center;gap:1.2%;color:var(--ice);text-shadow:0 0 14px #77c2f348;font-family:var(--ui);}
 .turning .observer,.turning .turn-reserve{display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative}
 .turning .observer{gap:5px;transform:translateY(-5%)}
 .turning .observer span{font:400 clamp(16px,1.37cqw,28px)/1 var(--book);letter-spacing:.29em;text-indent:.29em;color:#e6f5fe}
@@ -71,9 +71,13 @@ body[data-phase=dest] .turning .turn-signature span{color:#bed7df}
 .turning [data-restore]{position:absolute;bottom:16px;right:18px;font:16px var(--ui);padding:13px;background:#0a0b0ca1}
 @keyframes turn-open{from{filter:brightness(.57)}to{filter:none}}
 @keyframes turn-pulse{from{opacity:.5}to{opacity:.97}}
-@keyframes turn-arrive{from{opacity:.3;filter:brightness(.6);transform:scale(1.06)}to{opacity:1;filter:none;transform:none}}
+.turning.arrive .sealed svg {animation:turn-lock-in .58s ease-out backwards}
+.turning.arrive .sealed + .sealed svg {animation-delay:.13s}
+.turning.arrive .readings {animation:turn-light .65s ease-out backwards}
+.turning.arrive .iris::before {animation:turn-focus 1.15s ease-out backwards}
+@keyframes turn-focus {from{filter:brightness(.6)} 48%{filter:brightness(1.32)}}
 @keyframes turn-light{from{opacity:.1;filter:brightness(.65)}to{opacity:1;filter:none}}
-@keyframes turn-lock-in{from{opacity:.05;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+@keyframes turn-lock-in{from{opacity:.48;scale:.86} 65%{filter:drop-shadow(0 0 17px #c7f3ff)}}
 @keyframes turn-words{from{transform:translateY(8px);opacity:.25}to{transform:none;opacity:1}}
 @container (max-width:1180px) and (min-aspect-ratio:6/5){
 .turning .destinations [data-choice]{padding-inline:8px}

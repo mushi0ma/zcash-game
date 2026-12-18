@@ -24,7 +24,18 @@ body:is([data-phase=dest],[data-phase=hide],[data-phase=key],[data-phase=cash],[
   --tint:linear-gradient(90deg,#050e19ed 3%,#0c152185 50%,#081527de 88%),linear-gradient(0deg,#050810e6,transparent 85%);
 }
 body:is([data-phase=defense],[data-phase=court],[data-phase=end]) #after {
-  --tint:linear-gradient(90deg,#070b15f0,#14141dd9 46%,#211924ad 90%),linear-gradient(0deg,#140e13cc,transparent);
+  --tint:linear-gradient(90deg,#070b15eb 3%,#12101ab0 47%,#2119246b 90%),linear-gradient(0deg,#140e13a3,transparent);
+}
+body[data-phase=key] #after::before {
+  background:radial-gradient(ellipse at 20% 33%,#492d1a,#0a1724 49%,#060d17);
+}
+body[data-phase=key] #after::after {
+  background:linear-gradient(90deg,#070e1799,#060d17eb 55%,#0b121ce8);
+}
+/* Из судебной иллюстрации здесь видны только скамьи и микрофон. */
+body:is([data-phase=defense],[data-phase=court],[data-phase=end]) #after::before {
+  background: url("/hunt/art/court-04.png") right 54% / max(190vw,178vh) auto no-repeat,
+    linear-gradient(125deg,#3e3428,#0d1620);
 }
 #chapter-bar {
   display:flex;
@@ -66,7 +77,6 @@ body:is([data-phase=defense],[data-phase=court],[data-phase=end]) #after {
 }
 .trail-voice {
   max-width:44rem;
-  animation:words-in .42s ease-out both;
   overflow-wrap:anywhere;
 }
 .trail-name {
@@ -195,3 +205,67 @@ body[data-phase=key] .trail-title {font-size:clamp(22px,2.1vw,39px);line-height:
 
 .trail-voice [data-promise] {margin-top:16px;max-width:39em;font:17px/1.45 var(--ui);color:#ffdb99}
 .trail-pick small.choice-cost {color:#ffdb99;font-variant-numeric:tabular-nums}
+
+.trail.arrive .trail-voice {animation:words-in .4s ease-out backwards}
+.trail:has(.damir-05) {
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  grid-template-rows:auto auto;
+  column-gap:4vw;
+  row-gap:0;
+  align-content:center;
+  padding-block:clamp(10px,2vh,28px) 32px;
+}
+.damir-05 {
+  grid-column:1;
+  grid-row:1;
+  width:calc(100% + var(--gutter) + 6vw);
+  margin-left:calc(-1 * var(--gutter));
+  height:clamp(330px,31vw,620px);
+  object-fit:cover;
+  object-position:22% top;
+  mask-image:linear-gradient(90deg,#000 68%,transparent 100%),linear-gradient(0deg,transparent,#000 11%,#000 94%,transparent);
+  mask-composite:intersect;
+  pointer-events:none;
+}
+.trail.arrive .damir-05 {animation:light-in .68s ease-out backwards}
+@keyframes light-in {from{opacity:.56}}
+.trail:has(.damir-05) .trail-voice {
+  grid-column:2;
+  grid-row:1/3;
+  position:relative;
+  max-width:40rem;
+}
+.trail:has(.damir-05) .aqyl {
+  grid-column:1;
+  width:min(100%,34rem);
+  padding:10px 0 0;
+  align-self:start;
+  font-size:clamp(15px,1.1vw,19px);
+}
+.trail:has(.damir-05) .aqyl h2 {margin-bottom:12px}
+.trail:has(.damir-05) .aqyl-gauge {margin-bottom:9px}
+.trail:has(.damir-05) .trial-ledger {margin-top:12px}
+@media (max-width:840px) {
+  .trail:has(.damir-05) {display:flex;flex-direction:column;gap:14px;padding-top:0}
+  .damir-05 {
+    width:calc(100% + 2 * var(--gutter));
+    max-width:820px;
+    margin:0;
+    height:auto;
+    mask-image:linear-gradient(0deg,transparent,#000 11%,#000 96%,transparent);
+  }
+  .trail:has(.damir-05) .trail-voice,.trail:has(.damir-05) .aqyl {margin:0;width:min(100%,580px)}
+}
+@media (max-width:420px) {
+  .trail:has(.damir-05) .trail-title {font-size:clamp(18px,5vw,21px);line-height:1.4}
+  .trail:has(.damir-05) .trail-options {margin-top:14px}
+  .trail:has(.damir-05) .trail-name {font-size:30px;margin-bottom:6px}
+}
+@media (max-height:520px) and (min-aspect-ratio:6/5) {
+  .trail:has(.damir-05) {display:grid;grid-template-columns:40% minmax(0,1fr);align-items:start;column-gap:4vw;row-gap:0}
+  .damir-05 {margin-left:calc(-1 * var(--gutter));width:calc(100% + var(--gutter));height:37vw;object-position:20% top}
+  .trail:has(.damir-05) .aqyl h2 {flex-wrap:wrap;gap:4px}
+  .trail:has(.damir-05) .trail-title {font-size:19px;line-height:1.4}
+  .trail:has(.damir-05) .trail-name {font-size:29px}
+}
+body.paused #moment *, body.paused #moment *::before, body.paused #moment *::after {animation-play-state:paused}

@@ -219,7 +219,6 @@ export function turning(frame: SceneView, controls: Controls) {
    <symbol id="turn-frame" viewBox="0 0 86 86"><path d="M43 1 85 43 43 85 1 43Z" opacity=".54" stroke-width=".95"/><path d="M43 9 77 43 43 77 9 43Z" stroke-width="1.25"/><path d="m32 10 11-10 11 10M32 76l11 10 11-10M10 32 0 43l10 11m66-22 10 11-10 11"/></symbol>
    <symbol id="turn-same" viewBox="0 0 86 86"><path d="M29 35h28v19H29zM29 35l14 11 14-11M29 54l10-11m8 0 10 11M32 30h22"/></symbol>
    <symbol id="turn-fresh" viewBox="0 0 86 86"><path d="M27 33h27v20H27zM27 33l13.5 11L54 33M27 53l10-11m8 0 9 9"/><path stroke-width="5" stroke="#10151c" d="M55 47v12m-6-6h12"/><path d="M55 47v12m-6-6h12"/></symbol>
-   <symbol id="turn-locked" viewBox="0 0 82 90"><path d="M18 38h46v36H18Z M24 38V25a17 17 0 0 1 34 0v13 M30 38V25a11 11 0 0 1 22 0v13"/><path d="M41 48l5 6-5 6-5-6ZM41 60v5M13 44v24M69 44v24M30 80h22"/></symbol>
    <symbol id="turn-drop" viewBox="0 0 40 40"><circle cx="16" cy="13" r="6"/><path d="M5 33a11 11 0 0 1 22 0M26 8a6 6 0 0 1 0 11m3 4q6 3 6 10"/></symbol>
    <symbol id="turn-exchange" viewBox="0 0 40 40"><path d="M3 15 20 5l17 10H3Zm2 17h30M3 36h34M9 19v10m7-10v10m8-10v10m7-10v10"/></symbol>
   </defs></svg>`
