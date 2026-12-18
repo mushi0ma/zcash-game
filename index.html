@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Первая охота</title>
+<link rel="stylesheet" href="./src/web/hunt/scene.css">
+<link rel="stylesheet" href="./src/web/hunt/paper.css">
+<link rel="stylesheet" href="./src/web/hunt/episode.css">
+</head>
+<body>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <defs>
+  <symbol id="arrow" viewBox="0 0 40 20"><path d="M1 10h36M28 2l10 8-10 8"/><path d="m20 7 4 3-4 3"/></symbol>
+  <symbol id="go" viewBox="0 0 24 24"><path d="m8 4 8 8-8 8"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m15 4-8 8 8 8"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M4 4l16 16M4 20 20 4"/></symbol>
+  <symbol id="menuMark" viewBox="0 0 42 34"><path d="M3 8h34M3 17h28M3 26h19" stroke-width="2.2"/><path d="m35 22 4 4-4 4-4-4z"/></symbol>
+  <symbol id="folder" viewBox="0 0 28 28"><path d="M2 5h9l3 4h12v14H2zM2 12h24M7 16h9M7 19h6"/></symbol>
+  <symbol id="link" viewBox="0 0 28 28"><path d="m9 19 10-10M11 12l-1-1a5 5 0 0 1 1-3l4-4a6 6 0 0 1 9 9l-5 5M9 10l-5 5a6 6 0 0 0 9 9l4-4a5 5 0 0 0 1-4"/></symbol>
+  <symbol id="mail" viewBox="0 0 28 28"><path d="M2 6h24v16H2zM2 7l12 9L26 7M3 21l8-8m6 0 8 8"/></symbol>
+  <symbol id="recipient" viewBox="0 0 28 28"><circle cx="11" cy="9" r="5"/><path d="M2 24a9 9 0 0 1 18 0m-1-19a5 5 0 0 1 0 9m2 3q5 2 5 7"/></symbol>
+  <symbol id="glass" viewBox="0 0 42 42"><circle cx="17" cy="16" r="11.5"/><path d="M9 16a8 8 0 0 1 7-8M25 24l12 12M28 25l11 10-4 4-10-11z"/></symbol>
+  <symbol id="pen" viewBox="0 0 30 30"><path d="M3 27l3-12 9-5 5 5-5 9-12 3Zm0 0 8-8m5-10 8-7 4 4-7 8"/><circle cx="12" cy="18" r="1.5"/></symbol>
+ </defs>
+</svg>
+<section id="loading" aria-live="polite">
+ <p id="load-message">Загружаем «Первую охоту»…</p>
+ <button id="retry" hidden>Повторить загрузку</button>
+</section>
+<main id="stage" aria-label="Первая охота" hidden>
+ <div class="scenery" aria-hidden="true">
+  <div class="world">
+   <img id="room" src="/hunt/art/room.png" alt="">
+   <svg id="weather" viewBox="0 0 1672 941" aria-hidden="true">
+    <defs>
+     <clipPath id="window-glass">
+      <path fill="white" d="M177 0H273L277 656L96 671L95 365L128 247L151 153L168 77Z M334 0H556L563 636L335 653Z M614 0H659L958 73L961 401L718 396L708 627L617 636Z M867 0H956V21Z M1011 0H1254L1257 99L1011 37Z M1012 83L1256 145L1260 404L1174 411L1013 403Z"/>
+     </clipPath>
+    </defs>
+    <g id="snow" clip-path="url(#window-glass)"></g>
+   </svg>
+   <div id="steam"></div>
+   <img id="desk" src="/hunt/art/desk.png" alt="">
+   <div class="light"></div>
+  </div>
+  <div class="grade"></div>
+  <div id="subject">
+   <img id="portrait-timur" alt="" src="/hunt/art/timur.png" hidden>
+   <img id="portrait-marat" alt="" src="/hunt/art/marat.png" hidden>
+  </div>
+  <div class="shade"></div>
+ </div>
+ <div id="story">
+  <button id="menu" aria-label="Меню" title="Меню"><svg><use href="#menuMark"/></svg></button>
+  <button id="investigate">
+   <span class="spark" aria-hidden="true"><svg viewBox="0 0 86 86"><path class="pulse" d="M43 1 85 43 43 85 1 43Z"/><path class="inner" d="M43 10 76 43 43 76 10 43Z"/><path d="m32 10 11-10 11 10M32 76l11 10 11-10M10 32 0 43l10 11m66-22 10 11-10 11"/><use href="#glass" x="25" y="25" width="36" height="36"/></svg></span>
+   <span class="verb">Изучить платежи</span>
+  </button>
+  <section id="narration" aria-labelledby="hero">
+   <div class="signature">
+    <h1 id="hero"></h1>
+    <span class="divider"></span>
+    <span id="job"></span>
+   </div>
+   <p id="task"></p>
+   <button id="finding" hidden><svg><use href="#link"/></svg>Общий вход подтверждён<svg><use href="#go"/></svg></button>
+  </section>
+ </div>
+ <button id="restore" hidden aria-label="Вернуть интерфейс">Вернуться</button>
+</main>
+<section id="cover" hidden aria-labelledby="cover-title">
+ <div class="chapter-card">
+  <p id="chapter"></p>
+  <h1 id="cover-title" tabindex="-1"></h1>
+  <div id="operations"></div>
+  <p id="summary"></p>
+  <button id="continue">Начать охоту <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+  <button id="new-game" hidden>Начать заново</button>
+  <p class="source">Сохранённая расшифровка · тестовая сеть</p>
+ </div>
+</section>
+<aside id="notice" aria-live="polite">
+ <p id="save-status" hidden></p>
+ <p id="feedback" hidden></p>
+</aside>
+<dialog aria-labelledby="heading">
+ <div id="sheet">
+  <div id="toolbar"><button id="back"><svg><use href="#chev"/></svg>К платежам</button><span id="label"></span><button id="close" aria-label="Вернуться к сцене"><svg><use href="#x"/></svg></button></div>
+  <div id="page"></div>
+ </div>
+</dialog>
+<script type="module" src="./src/web/main.ts"></script>
+</body>
+</html>

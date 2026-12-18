@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1086 1448" preserveAspectRatio="none">
+ <defs>
+  <linearGradient id="a" x1="0" x2="1" y1=".2" y2=".31">
+   <stop stop-color="white" stop-opacity="0" offset="0"/>
+   <stop stop-color="white" stop-opacity=".12" offset=".09"/>
+   <stop stop-color="white" stop-opacity=".84" offset=".23"/>
+   <stop stop-color="white" offset=".33"/>
+  </linearGradient>
+  <filter id="wipe" x="-15%" y="-10%" width="130%" height="120%" color-interpolation-filters="sRGB">
+   <feTurbulence type="fractalNoise" baseFrequency=".02 .0025" numOctaves="4" seed="27" result="scrape"/>
+   <feDisplacementMap in="SourceGraphic" in2="scrape" scale="120" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <filter id="edge"><feGaussianBlur stdDeviation="8"/></filter>
+ </defs>
+ <path d="M0 -150H1260V1600H0Z" fill="url(#a)" filter="url(#wipe)"/>
+ <path fill="white" d="M315 40L496 33L719 330L733 506L933 533L1086 600V1448H110L100 1067L120 991L100 882L118 746L204 722L310 729L312 609L435 554L349 393L330 290Z" opacity=".1"/>
+ <path d="M118 759Q112 737 142 734L216 718Q247 710 253 756L278 893L297 916L296 961L338 979L334 1063L288 1114L204 1184L106 1242L80 1106L105 932L92 890L121 861Z" fill="white" opacity=".87" filter="url(#edge)"/>
+</svg>
