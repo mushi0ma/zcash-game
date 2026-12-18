@@ -3,11 +3,12 @@ import { loadData } from './data.ts'
 import { intro, readLanguage, saveLanguage, type Language } from './i18n.ts'
 import { openGame } from './game-save.ts'
 import { turning } from './turning.ts'
+import { huntText } from './hunt/text.ts'
 import { messages } from './hunt/letter.ts'
 import { trial } from './trial.ts'
 import { trail, chapterName } from './trail.ts'
 import { setupAmbience } from './hunt/ambience.ts'
-import { closeBook, confirmRestart, showHunt, type HuntUpdate } from './hunt/book.ts'
+import { closeBook, confirmRestart, showHunt, showMenu, type HuntUpdate } from './hunt/book.ts'
 
 const byId = (id: string) => document.getElementById(id)!
 const stage = byId('stage')
@@ -20,39 +21,49 @@ const warning = byId('save-status')
 const picker = byId('language')
 let language = readLanguage()
 
-function showIntro(container: HTMLElement, draw: (text: typeof intro.ru) => void) {
+function languagePicker(container: HTMLElement, onChange: () => void) {
   container.append(picker)
   const ru = byId('language-ru')
   const en = byId('language-en')
   const note = byId('language-note')
   function refresh() {
     const text = intro[language]
-    document.documentElement.lang = language
-    document.title = text.title
     picker.setAttribute('aria-label', text.language)
     ru.setAttribute('aria-pressed', String(language === 'ru'))
     en.setAttribute('aria-pressed', String(language === 'en'))
     note.textContent = note.hidden ? '' : text.temporary
-    draw(text)
   }
   function choose(next: Language) {
     language = next
     note.hidden = saveLanguage(language)
     refresh()
+    onChange()
+    byId('language-' + language).focus()
   }
   ru.onclick = () => choose('ru')
   en.onclick = () => choose('en')
   refresh()
 }
 
-function response(events: GameEvent[]) {
-  if (events.some(e => e.type === 'pact' && e.status === 'pending')) return 'Дамир взял дело. Вы обещали показать поступления.'
-  if (events.some(e => e.type === 'delegate')) return 'Дамир берёт дело на себя. Его показания в суде станут весомее.'
+function showIntro(container: HTMLElement, draw: (text: typeof intro.ru) => void) {
+  function refresh() {
+    document.documentElement.lang = language
+    document.title = intro[language].title
+    draw(intro[language])
+  }
+  languagePicker(container, refresh)
+  refresh()
+}
+
+function response(events: GameEvent[], locale: Language) {
+  const text = huntText[locale]
+  if (events.some(e => e.type === 'pact' && e.status === 'pending')) return text.afterPromise
+  if (events.some(e => e.type === 'delegate')) return text.afterHandoff
   const letter = events.find(e => e.type === 'attack')
   if (!letter) return ''
-  const last = events.some(e => e.type === 'out-of-tries')
-  if (last) return messages[letter.result] + ' Попытки закончились. Дело завершено, ошибки остались в переписке.'
-  return messages[letter.result] + (letter.result === 'ok' ? '' : ' В журнале есть подсказка.')
+  const message = messages[locale][letter.result]
+  if (events.some(e => e.type === 'out-of-tries')) return message + ' ' + text.exhausted
+  return letter.result === 'ok' ? message : message + ' ' + text.hint
 }
 
 function play(game: ReturnType<typeof openGame>) {
@@ -87,29 +98,30 @@ function play(game: ReturnType<typeof openGame>) {
     if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) event.preventDefault()
   })
 
-  function render(message = '', update?: HuntUpdate, events: GameEvent[] = []) {
+  function render(error?: Record<Language, string>, update?: HuntUpdate, events: GameEvent[] = []) {
     const { view, revision, status } = game.current()
     const frame = projectScene(view)
     const hunt = frame.hunt
     function send(action: Action) {
       const result = game.dispatch(action, revision)
       if (!result.accepted) {
-        render(result.message ?? 'Сцена уже изменилась. Повторите действие.')
+        const reason = result.reason === 'invalid-action' ? 'invalid' : 'stale'
+        render({ ru: result.message ?? huntText.ru[reason], en: huntText.en[reason] })
         return
       }
       if (action.type === 'link') {
         const proof = result.events.find(e => e.type === 'link')
         if (proof) {
-          render('', { pair: [action.a, action.b], proven: proof.proven })
+          render(undefined, { pair: [action.a, action.b], proven: proof.proven })
           return
         }
       }
       if (action.type === 'open' && hunt) {
         const added = (result.view.hunt?.txs.length ?? 0) - hunt.txs.length
-        render('', { opened: action.address, added })
+        render(undefined, { opened: action.address, added })
         return
       }
-      render(response(result.events), undefined, result.events)
+      render(undefined, undefined, result.events)
     }
 
     if (!update) closeBook()
@@ -127,16 +139,27 @@ function play(game: ReturnType<typeof openGame>) {
       warning.textContent = status === 'blocked' || status === 'unavailable' ? text[status] : ''
       warning.hidden = !warning.textContent
     }
-    if (!frame.preview) {
-      document.documentElement.lang = 'ru'
-      showWarning(intro.ru)
+    function setSceneLanguage(locale: Language) {
+      document.documentElement.lang = locale
+      showWarning(intro[locale])
+      feedback.textContent = error?.[locale] ?? response(events, locale)
     }
-    feedback.textContent = message
-    feedback.hidden = !message
+    setSceneLanguage(hunt || frame.preview ? language : 'ru')
+    feedback.hidden = !feedback.textContent
 
     if (hunt && (frame.target?.id === 'target1' || frame.target?.id === 'target2')) {
-      showHunt(hunt, frame.graph, frame.target.id, send, reset, update)
-      if (!update && message) byId('investigate').focus({ preventScroll: true })
+      const target = frame.target.id
+      const draw = (change?: HuntUpdate) => showHunt(hunt, frame.graph, target, send, openMenu, language, change)
+      function openMenu() {
+        const panel = showMenu(language, reset, openMenu)
+        languagePicker(panel, () => {
+          setSceneLanguage(language)
+          draw()
+          openMenu()
+        })
+      }
+      draw(update)
+      if (!update && !feedback.hidden) byId('investigate').focus({ preventScroll: true })
       return
     }
 
@@ -148,6 +171,7 @@ function play(game: ReturnType<typeof openGame>) {
         byId('cover-title').textContent = text.title
         byId('start-label').textContent = text.start
         byId('intro-source').textContent = text.source
+        byId('coverage').textContent = text.coverage
         byId('operations').replaceChildren(...operations.map((op, i) => {
           const item = document.createElement('span')
           item.dataset.operation = op.id

@@ -36,7 +36,7 @@
   <p id="language-note" role="status" hidden></p>
  </div>
 </section>
-<main id="stage" aria-label="Первая охота" hidden>
+<main id="stage" hidden>
  <div class="scenery" aria-hidden="true">
   <div class="world">
    <img id="room" src="/hunt/art/room.png" alt="">
@@ -60,11 +60,11 @@
   <div class="shade"></div>
  </div>
  <div id="story">
-  <button id="menu" aria-label="Меню" title="Меню"><svg><use href="#menuMark"/></svg></button>
-  <button id="call"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h5l2 5-3 2q2 5 7 7l2-3 5 2v5C11 22 2 13 3 3Z"/></svg>Позвонить Дамиру</button>
+  <button id="menu"><svg><use href="#menuMark"/></svg></button>
+  <button id="call"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h5l2 5-3 2q2 5 7 7l2-3 5 2v5C11 22 2 13 3 3Z"/></svg><span id="call-label"></span></button>
   <button id="investigate">
    <span class="spark" aria-hidden="true"><svg viewBox="0 0 86 86"><path class="pulse" d="M43 1 85 43 43 85 1 43Z"/><path class="inner" d="M43 10 76 43 43 76 10 43Z"/><path d="m32 10 11-10 11 10M32 76l11 10 11-10M10 32 0 43l10 11m66-22 10 11-10 11"/><use href="#glass" x="25" y="25" width="36" height="36"/></svg></span>
-   <span class="verb">Изучить платежи</span>
+   <span class="verb"></span>
   </button>
   <section id="narration" aria-labelledby="hero">
    <div class="signature">
@@ -73,10 +73,10 @@
     <span id="job"></span>
    </div>
    <p id="task"></p>
-   <button id="finding" hidden><svg><use href="#link"/></svg>Общий вход подтверждён<svg><use href="#go"/></svg></button>
+   <button id="finding" hidden><svg><use href="#link"/></svg><span id="finding-label"></span><svg><use href="#go"/></svg></button>
   </section>
  </div>
- <button id="restore" hidden aria-label="Вернуть интерфейс">Вернуться</button>
+ <button id="restore" hidden></button>
 </main>
 <section id="cover" hidden aria-labelledby="cover-title">
  <div class="chapter-card" id="intro-card">
@@ -85,6 +85,7 @@
   <div id="operations"></div>
   <button id="continue"><span id="start-label"></span><svg aria-hidden="true"><use href="#arrow"/></svg></button>
   <p class="source" id="intro-source"></p>
+  <p class="source" id="coverage"></p>
  </div>
 </section>
 <main id="after" hidden>
@@ -100,7 +101,7 @@
 </aside>
 <dialog aria-labelledby="heading">
  <div id="sheet">
-  <div id="toolbar"><button id="back"><svg><use href="#chev"/></svg><span>К платежам</span></button><span id="label"></span><button id="close" aria-label="Вернуться к сцене"><svg><use href="#x"/></svg></button></div>
+  <div id="toolbar"><button id="back"><svg><use href="#chev"/></svg><span></span></button><span id="label"></span><button id="close"><svg><use href="#x"/></svg></button></div>
   <div id="page"></div>
  </div>
 </dialog>
