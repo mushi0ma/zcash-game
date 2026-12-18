@@ -4,6 +4,7 @@ import { money } from './hunt/letter.ts'
 
 type Verdict = NonNullable<SceneView['verdict']>
 type Graph = SceneView['graph']
+type Draft = { index?: number | null }
 type Answer = (index: number | null) => void
 const people = new Map([
   ['target1', 'Марат'], ['target2', 'Тимур'], ['player', 'Вы'], ['drop', 'Дроп'], ['accomplice', 'Дамир'],
@@ -102,7 +103,7 @@ function charges(verdict: Verdict, graph: Graph, name: Name) {
   return list
 }
 
-function defense(frame: SceneView, name: Name, onAnswer: Answer) {
+function defense(frame: SceneView, name: Name, onAnswer: Answer, draft: Draft) {
   const paper = node('section', 'trial-paper', node('h2', '', 'Ваш ответ'),
     node('p', 'trial-explain', 'Можно оспорить одну улику или промолчать.'))
   const plead = node('button', 'trial-submit', 'Подтвердить ответ', icon('arrow'))
@@ -115,14 +116,17 @@ function defense(frame: SceneView, name: Name, onAnswer: Answer) {
     const option = node('button', 'trial-choice', node('span', 'trial-no', number), label)
     option.dataset.dispute = index === null ? 'silent' : String(index)
     option.setAttribute('aria-pressed', 'false')
-    option.onclick = () => {
+    function select() {
+      draft.index = index
       paper.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false')
       option.setAttribute('aria-pressed', 'true')
       plead.disabled = false
       plead.replaceChildren(index === null ? 'Подтвердить молчание' : 'Оспорить улику № ' + number, icon('arrow'))
       plead.onclick = () => onAnswer(index)
     }
+    option.onclick = select
     paper.append(option)
+    if (draft.index === index) select()
   }
   for (const { index, text, pair } of frame.disputes) {
     choice(index, text, pair ? pair.map(name).join(' ↔ ') : 'Связь скрыта в этой версии дела')
@@ -148,7 +152,7 @@ function lessons(frame: SceneView, baseline: number) {
   return paper
 }
 
-export function trial(frame: SceneView, onReveal: (show: boolean) => void, onAnswer: Answer, onContinue: () => void): HTMLElement {
+export function trial(frame: SceneView, onReveal: (show: boolean) => void, onAnswer: Answer, onContinue: () => void, draft: Draft): HTMLElement {
   const verdict = frame.verdict
   if (!verdict) throw new Error('Для заседания нужны материалы обвинения.')
   const deciding = frame.phase === 'defense'
@@ -160,7 +164,7 @@ export function trial(frame: SceneView, onReveal: (show: boolean) => void, onAns
   if (deciding) {
     record.append(node('p', 'trial-lead', 'Обвинение просит ' + years(verdict.years) + '.'),
       node('p', 'trial-trust', 'Доверие Дамира · ' + frame.trust + ' из 100'))
-    scene.append(defense(frame, name, onAnswer))
+    scene.append(defense(frame, name, onAnswer, draft))
   } else {
     const term = node('strong', '', years(verdict.years))
     term.dataset.years = String(verdict.years)

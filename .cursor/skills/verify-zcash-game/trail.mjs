@@ -87,7 +87,17 @@ async function verifyTrail({ page, open, read }, requireThat, route) {
   if (key === 'refuse') {
     requireThat(!await reveal.count(), 'При отказе в ключе осталось раскрытие.')
   } else {
+    const fifth = q('[data-dispute="4"]')
+    if (narrow) await fifth.click()
+    const verifyPick = async opened => {
+      if (!narrow) return
+      requireThat(await fifth.getAttribute('aria-pressed') === 'true' && await q('[data-plead]').isEnabled(),
+        'При сравнении сброшен черновик возражения №05.')
+      requireThat((await fifth.innerText()).includes('Ваш счёт') === opened,
+        'Улика №05 должна называть счёт только при раскрытии.')
+    }
     await reveal.click()
+    await verifyPick(true)
     const expected = notes.filter(p => key === 'full' || p.to === 'wallet:player').map(p => p.memo)
     const html = await page.locator('body').evaluate(body => body.outerHTML)
     const actual = await q('[data-memo]:visible').allInnerTexts()
@@ -95,6 +105,7 @@ async function verifyTrail({ page, open, read }, requireThat, route) {
       && notes.every(p => expected.includes(p.memo) || !html.includes(p.memo)) && await save() === before,
     'Сравнение изменило партию или показало неверные записки.')
     await reveal.click()
+    await verifyPick(false)
     requireThat(await reveal.evaluate(el => el === document.activeElement), 'После скрытия потерян фокус.')
     await publicOnly()
   }

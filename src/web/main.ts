@@ -124,13 +124,14 @@ function play(game: ReturnType<typeof openGame>) {
       if (index === null) send({ type: 'dispute', id: null })
       else if (view.disputes[index]) send({ type: 'dispute', id: view.disputes[index].id })
     }
+    const draft: { index?: number | null } = {}
     function reveal(show: boolean) {
       if (game.current().revision !== revision) return
-      moment.replaceChildren(trial(projectScene(view, show), reveal, answer, proceed))
+      moment.replaceChildren(trial(projectScene(view, show), reveal, answer, proceed, draft))
       moment.querySelector<HTMLElement>('[data-reveal]')?.focus()
     }
     moment.replaceChildren(frame.verdict
-      ? trial(frame, reveal, answer, proceed)
+      ? trial(frame, reveal, answer, proceed, draft)
       : trail(frame, events, option => send({ type: 'choose', option }), proceed))
     window.scrollTo(0, 0)
     moment.querySelector('h1')?.focus({ preventScroll: true })
