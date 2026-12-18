@@ -35,6 +35,14 @@ export function trailChecks(requireThat) {
     checks.push(['V8-english-' + receive, ['v2', 'EN', receive, 'Continue', 'Case file', 'RU → EN', dest, 'hide'],
       context => verifyTurning(context, requireThat, receive, dest), { mobile: true }])
   }
+  for (const english of [false, true]) {
+    for (const mobile of [false, true]) {
+      const lang = english ? 'en' : 'ru'
+      checks.push(['V8-chain-' + lang + (mobile ? '-touch' : '-mouse'),
+        [lang, 'Цель 3', 'Ложная связь', 'Замена', 'Разбор', 'Сброс', 'Escape', mobile ? 'Пропуск' : 'Повтор', 'AQYL'],
+        context => verifyChain(context, requireThat, english, mobile), { mobile }])
+    }
+  }
   const paths = [
     ['public', 'full', null, null],
     ['together', 'full', 'move', 'later'],
@@ -47,6 +55,71 @@ export function trailChecks(requireThat) {
       context => verifyEnglishChoices(context, requireThat, { hide, key, account, cash }), { mobile: true }])
   }
   return checks
+}
+
+async function verifyChain({ page, open }, requireThat, english, mobile) {
+  const q = selector => page.locator(selector)
+  const use = selector => mobile ? q(selector).tap() : q(selector).click()
+  const pick = time => use('.chain-list button:has-text("' + time + '")')
+  const saved = () => page.evaluate(key => localStorage.getItem(key), saveKey)
+  await page.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1440, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await open('index.html')
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [saveKey, checkpoint])
+  await page.reload()
+  if (english) {
+    await use('[data-turning-menu]')
+    await use('#language-en')
+    await page.keyboard.press('Escape')
+  }
+  await use('[data-choice=fresh]')
+  const before = await saved()
+  await use('[data-chain]')
+  if (english) await verifyEnglishScreen(page, requireThat)
+  const locked = await q('.chain-list button:has(.chain-locked)').innerText()
+  requireThat(/fictional|вымышленные/i.test(await q('.chain-caption').innerText())
+    && await q('.chain-check').isDisabled() && await q('[data-sealed]').count() === 2
+    && !/→|TAZ/.test(locked),
+    'У учебной цепочки пропала маркировка или раскрылись данные закрытой операции.')
+
+  for (const time of ['21:09', '21:17', '21:11', '21:14']) await pick(time)
+  await use('.chain-check')
+  requireThat(await q('.chain-result').isHidden() && /K/.test(await q('.chain-note').innerText())
+    && await q('.chain-slots button').first().getAttribute('aria-pressed') === 'true', 'Нет объяснения слабой связи.')
+  if (mobile) {
+    await page.setViewportSize({ width: 568, height: 320 })
+    await page.evaluate(() => document.fonts.ready)
+    requireThat(await q('.chain-list button').evaluateAll(rows => rows.every(row => {
+      const r = row.getBoundingClientRect()
+      return row.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+    })), 'При повороте телефона закрыта улика.')
+  }
+  await pick('21:11')
+  await use('.chain-check')
+  const result = await q('.chain-result').innerText()
+  requireThat(await q('.chain-result').isVisible() && result.includes('R → K → M → T')
+    && /ключа просмотра|viewing key/.test(result) && await saved() === before, 'Исправление не дало разбор или записало ход.')
+  if (english) await verifyEnglishScreen(page, requireThat)
+  await use('.chain-reset')
+  requireThat(await q('.chain-check').isDisabled() && !await q('.chain-list [aria-pressed=true]').count(), 'Улики не сбросились.')
+  await pick('21:14')
+  await page.keyboard.press('Escape')
+  requireThat(!await q('.chain').count() && await saved() === before, 'Закрытие листа изменило журнал.')
+  await use('[data-chain]')
+  if (mobile) {
+    await pick('21:11')
+  } else {
+    for (const time of ['21:11', '21:17', '21:09', '21:14']) await pick(time)
+    await q('.chain-check').press('Enter')
+    requireThat(await q('.chain-result').isVisible(), 'Повторное прохождение не дало разбор.')
+  }
+  await use('.chain-exit')
+  await q('body[data-phase=dest]').waitFor()
+  const expected = JSON.parse(before)
+  expected.actions.push(['continue'])
+  requireThat(await saved() === JSON.stringify(expected) && !await q('.chain,[data-chain]').count(),
+    'После выхода из цепочки ожидался только один обычный переход к AQYL.')
+  return { language: english ? 'en' : 'ru', input: mobile ? 'touch' : 'mouse', exit: mobile ? 'skip' : 'finish' }
 }
 
 async function verifyTurning({ page, open, read }, requireThat, receive, dest) {
