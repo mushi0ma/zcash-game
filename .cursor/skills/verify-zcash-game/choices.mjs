@@ -76,7 +76,7 @@ async function play({ page, open, read }, requireThat, delegated) {
 
   async function guidedStep(action) {
     const prior = await save()
-    await click('#investigate')
+    if (!await q('dialog[open]').count()) await click('#investigate')
     await click('dialog[open] [data-guide]')
     const lead = q('dialog[open] [data-lead]')
     requireThat(await lead.isVisible() && (await lead.innerText()).trim(), 'По текущим уликам нет видимого следующего действия.')
@@ -85,7 +85,8 @@ async function play({ page, open, read }, requireThat, delegated) {
     requireThat(await confirm.isVisible() && await save() === prior,
       'Подсказка должна привести к шагу ' + action + ' без автоматического хода.')
     await confirm.click()
-    if (action === 'confirm') await click('dialog[open] [data-return]')
+    if (action === 'confirm') requireThat(await q('dialog[open] [data-guide]').isVisible(), 'Подтверждение не предлагает продолжения.')
+    if (action === 'open') requireThat(await q('dialog[open] [data-opened=A4]').isVisible(), 'Потерян журнал после открытия адреса.')
   }
 
   async function handoff() {
@@ -140,6 +141,14 @@ async function play({ page, open, read }, requireThat, delegated) {
       await capturePanel()
       requireThat(await scene('dialog[open] .trial-ledger[open] p').count() > 0,
         'В материалах AQYL нет журнала открытых операций.')
+      const readable = await scene('dialog[open] .trial-ledger').evaluate(list => {
+        list.scrollTop = list.scrollHeight
+        const close = list.closest('dialog').querySelector('[data-close]')
+        const box = close.getBoundingClientRect()
+        return list.scrollTop > 0 && list.getBoundingClientRect().top >= box.bottom &&
+          close.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+      })
+      requireThat(readable, 'После прокрутки дела содержимое перекрывает заголовок или закрытие.')
       await scene('dialog[open] [data-close]').click()
       requireThat(await scene('[data-progress]:visible').count() === 3 && await scene('[data-time]').innerText() === '2',
         'На мониторах AQYL должны быть три шкалы и два доступных вывода.')
@@ -159,7 +168,10 @@ async function play({ page, open, read }, requireThat, delegated) {
   await scene('[data-next]').click()
   await inspect('dest', 2)
   await writes.dispose()
-  for (const choice of ['drop', 'separate', 'refuse', 'later']) await scene('[data-choice=' + choice + ']').click()
+  await scene('[data-choice=drop]').click()
+  await reload('hide')
+  requireThat((await scene('[data-destination=drop]').innerText()).includes('30'), 'После восстановления забыта цена канала вывода.')
+  for (const choice of ['separate', 'refuse', 'later']) await scene('[data-choice=' + choice + ']').click()
   await reload('defense')
   requireThat(!await q('[data-promise]').count(), 'Игра приписала обещание без переговоров.')
   const evidence = await scene('[data-dispute]').allInnerTexts()
@@ -285,7 +297,7 @@ async function touch({ page, open }, requireThat, action) {
   const { q, phase, save } = await start({ page, open }, requireThat, { width: 320, height: 568 })
   const tap = selector => q(selector).tap()
   async function clue() {
-    await tap('#investigate')
+    if (!await q('dialog[open]').count()) await tap('#investigate')
     await tap('[data-guide]')
     await tap('[data-lead]')
   }

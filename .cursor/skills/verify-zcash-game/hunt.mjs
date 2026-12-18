@@ -80,6 +80,10 @@ export async function verifyHunt({ page, open }, requireThat) {
   await click('[data-tx=T5]')
   await click('[data-address=A4]')
   await click('[data-open]')
+  requireThat(await q('dialog[open][data-mode=journal] [data-opened=A4]').isVisible() &&
+    (await q('[data-guide]').innerText()).includes('T7') && await q('[data-tx]').count() === 7,
+    'При открытии A4 потерян журнал или подсказка о новом общем входе.')
+  await page.keyboard.press('Escape')
   const offersA2 = () => q('select[name=as]').evaluate(select =>
     Array.from(select.options).some(option => option.value === 'A2' && !option.disabled))
   await letter(3)

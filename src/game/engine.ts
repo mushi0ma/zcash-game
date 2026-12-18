@@ -370,6 +370,7 @@ export interface View {
   decision: { id: DecisionId; question: string; options: { id: string; text: string; cost?: { trust: number; time: number } }[] } | null
   /** Выбор счёта после полного ключа. До решения или при пропуске вопроса — null. */
   account: NonNullable<Choices['account']> | null
+  destination: NonNullable<Choices['dest']> | null
   canContinue: boolean
   trust: number
   /** Со второго акта: сколько выводов частями игрок успеет сделать до задержания. */
@@ -433,6 +434,7 @@ export function view(s: GameState, d: GameData): View {
     },
     decision: isDecision(s.phase) ? decision(s.phase) : null,
     account: s.choices.account ?? null,
+    destination: s.choices.dest ?? null,
     canContinue: WATCH.includes(s.phase),
     trust: trustOf(s),
     time: hunting ? null : timeOf(s),

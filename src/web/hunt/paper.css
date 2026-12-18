@@ -224,3 +224,11 @@ dialog[data-mode=call] #page :focus-visible {outline-color:#ffdda4}
 
 #page:has(.summary:not([hidden])) .draft-help{display:none}
 #page .draft-help{font-weight:600;margin:0 0 8px;color:var(--wine)}
+
+#page:has(.diagram) .proof-actions{width:100%;margin-top:auto}
+#page:has(.diagram) .proof-actions .minor{margin:0;padding:5px 0;width:100%;justify-content:space-between}
+.proof-actions [data-guide]{font-weight:600;color:var(--wine)}
+@media(min-width:540px) and (max-height:460px) {
+  #page:has(.diagram) .proof-actions{grid-area:3/2;margin:0}
+  #page:has(.diagram) .proof-actions .minor{min-height:40px;font-size:14px}
+}

@@ -6,7 +6,7 @@ import { messages } from './hunt/letter.ts'
 import { trial } from './trial.ts'
 import { trail, chapterName } from './trail.ts'
 import { setupAmbience } from './hunt/ambience.ts'
-import { closeBook, confirmRestart, showHunt, type PairResult } from './hunt/book.ts'
+import { closeBook, confirmRestart, showHunt, type HuntUpdate } from './hunt/book.ts'
 
 const byId = (id: string) => document.getElementById(id)!
 const stage = byId('stage')
@@ -54,7 +54,7 @@ function play(game: ReturnType<typeof openGame>) {
     if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) event.preventDefault()
   })
 
-  function render(message = '', pair?: PairResult, events: GameEvent[] = []) {
+  function render(message = '', update?: HuntUpdate, events: GameEvent[] = []) {
     const { view, revision, status } = game.current()
     const frame = projectScene(view)
     const hunt = frame.hunt
@@ -73,14 +73,13 @@ function play(game: ReturnType<typeof openGame>) {
       }
       if (action.type === 'open' && hunt) {
         const added = (result.view.hunt?.txs.length ?? 0) - hunt.txs.length
-        const change = added ? 'Новых операций · ' + added : 'Новых операций нет.'
-        render('Адрес ' + hunt.labels.addresses[action.address] + ' открыт. ' + change)
+        render('', { opened: action.address, added })
         return
       }
       render(response(result.events), undefined, result.events)
     }
 
-    if (!pair) closeBook()
+    if (!update) closeBook()
     document.body.dataset.phase = frame.phase
     const turn = frame.phase === 'receive' || frame.phase === 'hunt:target3' || frame.phase === 'dest'
     after.classList.toggle('turning-active', turn)
@@ -98,8 +97,8 @@ function play(game: ReturnType<typeof openGame>) {
     feedback.hidden = !message
 
     if (hunt && (frame.target?.id === 'target1' || frame.target?.id === 'target2')) {
-      showHunt(hunt, frame.graph, frame.target.id, send, reset, pair)
-      if (!pair && message) byId('investigate').focus({ preventScroll: true })
+      showHunt(hunt, frame.graph, frame.target.id, send, reset, update)
+      if (!update && message) byId('investigate').focus({ preventScroll: true })
       return
     }
 

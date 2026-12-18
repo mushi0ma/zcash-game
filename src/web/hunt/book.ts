@@ -110,11 +110,11 @@ function menu(reset: () => void) {
 
 type Hunt = NonNullable<SceneView['hunt']>
 type Pair = [string, string]
-export type PairResult = { pair: Pair; proven: boolean }
+export type HuntUpdate = { pair: Pair; proven: boolean } | { opened: string; added: number }
 
 /** Обработчики замыкают снимок и его ревизию. Ни одно действие не меняет доску самостоятельно. */
 export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1' | 'target2',
-  send: (action: Action) => void, reset: () => void, result?: PairResult) {
+  send: (action: Action) => void, reset: () => void, result?: HuntUpdate) {
   const first = target === 'target1'
   const role = first ? 'marat' : 'timur'
   const person = names[role]
@@ -145,7 +145,10 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
   finding.onclick = () => showPair(...hunt.linked[hunt.linked.length - 1])
 
   function guideButton() {
-    return option('guide', hunt.pattern ? 'Как продолжить · По образцу' : 'Как продолжить', guide)
+    const next = lead?.type === 'pattern' ? 'Письмо по образцу'
+      : lead?.type === 'open' ? 'Изучить ' + label(lead.address)
+      : lead?.type === 'link' && hunt.linked.length ? 'Проверить ' + transactions[lead.payment.txid] : ''
+    return option('guide', next ? 'Как продолжить · ' + next : 'Как продолжить', guide)
   }
 
   function guide() {
@@ -216,6 +219,13 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
   function journal() {
     document.getElementById('feedback')!.hidden = true
     sheet('journal', person.name + '  /  ' + base, 'Платежи')
+    if (result && 'opened' in result) {
+      const change = result.added ? 'Новых операций · ' + result.added : 'Новых операций нет.'
+      const notice = node('p', 'lead', 'Адрес ' + label(result.opened) + ' открыт. ' + change)
+      notice.dataset.opened = label(result.opened)
+      notice.setAttribute('role', 'status')
+      page.append(notice)
+    }
     const receipts = node('div', 'receipts')
     for (const t of hunt.txs) for (const out of t.to) {
       const serial = transactions[t.txid]
@@ -315,7 +325,7 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
         node('p', '', link.reasons.map(r => r.text).join('. ') + '.'),
         node('p', 'weight', 'Вес версии об общем владельце ', node('strong', '', Math.round(link.confidence * 100) + ' %')))
       proof.setAttribute('role', 'status')
-      page.append(proof, guideButton(), button('return', 'primary', closeBook, 'Вернуться к сцене', icon('arrow')))
+      page.append(proof, node('div', 'proof-actions', guideButton(), option('return', 'Вернуться к сцене', closeBook)))
     } else {
       page.append(node('p', 'note', 'Сумма указана для выхода операции.'))
       if (tx.from.length === 2) page.append(button('confirm', 'primary',
@@ -358,7 +368,8 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
     page.append(node('p', 'lead', 'Выберите два адреса для проверки общего входа.'), picks, output, check, guideButton())
   }
 
-  if (result?.proven) {
+  if (result && 'opened' in result) journal()
+  else if (result?.proven) {
     showPair(...result.pair)
     dialog.classList.add('proved')
   } else if (result) compare(result.pair, 'В открытых операциях общего входа пока нет')

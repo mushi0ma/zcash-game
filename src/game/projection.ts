@@ -66,7 +66,7 @@ export function projectScene(view: View, reveal = false) {
   return structuredClone({
     phase: view.phase, delegated: view.delegated, pact: view.pact, observer: view.observer, preview: view.preview,
     mode, canReveal: Boolean(view.revealed), graph, addressNumbers,
-    target: view.target, decision: view.decision, account: view.account,
+    target: view.target, decision: view.decision, account: view.account, destination: view.destination,
     hunt: view.hunt && { ...view.hunt, labels: huntLabels(view.hunt) },
     canContinue: view.canContinue, trust: view.trust, time: view.time, progress: view.progress,
     disputes, verdict, endingText, yearsWithoutDispute: view.yearsWithoutDispute, lessons,

@@ -76,6 +76,13 @@ export function trail(frame: SceneView, events: GameEvent[], choose: (option: st
   } else {
     voice.append(heading(question.question))
   }
+  if (frame.destination && question.id === 'hide') {
+    const receipt = node('p', 'trail-line', frame.destination === 'drop'
+      ? 'Вы договорились с дропом. Он заберёт 30 % от выведенной суммы.'
+      : 'Вы выбрали биржу. Счёт зарегистрирован на ваше имя.')
+    receipt.dataset.destination = frame.destination
+    voice.append(receipt)
+  }
   if (frame.pact && (question.id === 'key' || frame.pact.status !== 'pending')) voice.append(promiseNote(frame.pact))
   if (frame.account) voice.append(node('p', 'trail-line', frame.account === 'move'
     ? 'Вы перешли на новый счёт. Ключ Дамира открывает только прежний.'
