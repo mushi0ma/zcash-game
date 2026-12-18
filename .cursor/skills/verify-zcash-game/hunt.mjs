@@ -1,0 +1,123 @@
+const saveKey = 'zcash-game-save-v2'
+const save = page => page.evaluate(key => localStorage.getItem(key), saveKey)
+
+function controls(page, requireThat) {
+  const q = selector => page.locator(selector)
+  const click = selector => q(selector).click()
+  const phase = scene => q('body[data-phase="' + scene + '"]').waitFor()
+  const journal = () => click('#investigate')
+  const letter = async tries => {
+    await journal()
+    await click('[data-letter]')
+    requireThat((await q('#tries').innerText()).includes('Попытки · ' + tries), 'Изменилось число оставшихся попыток.')
+  }
+  const fill = async (as, amount, day) => {
+    for (const [name, value] of Object.entries({ as, amount, day })) await q('select[name=' + name + ']').selectOption(value)
+  }
+  const send = async () => {
+    const before = await save(page)
+    const draft = await q('form select').evaluateAll(list => list.map(field => field.selectedOptions[0].text))
+    await click('form [type=submit]')
+    const preview = q('form .summary')
+    requireThat(await preview.isVisible() && draft.length === 3
+      && JSON.stringify(await preview.locator('.field strong').allInnerTexts()) === JSON.stringify(draft),
+      'Перед отправкой должны быть видны выбранные адрес, сумма и день.')
+    requireThat(await save(page) === before, 'Предпросмотр письма записал ход до подтверждения.')
+    await click('[data-send]')
+  }
+  const compare = async () => {
+    await journal()
+    await click('[data-compare]')
+    await click('[data-pick=A4]')
+    await click('[data-pick=A2]')
+    await click('[data-check]')
+  }
+  return { q, click, phase, journal, letter, fill, send, compare }
+}
+
+export async function verifyHunt({ page, open }, requireThat) {
+  const { q, click, phase, journal, letter, fill, send, compare } = controls(page, requireThat)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await open('index.html')
+  await click('#continue')
+  await phase('hunt:target1')
+  await letter(3)
+  await fill('A2', '800000', '2026-02-23')
+  await send()
+  requireThat(await q('#feedback').isVisible() && (await q('#feedback').innerText()).trim(), 'Пропущен отклик на неверное письмо.')
+  const miss = await save(page)
+  await page.reload()
+  await phase('hunt:target1')
+  await letter(2)
+  await fill('A2', '800000', '2026-02-23')
+  requireThat(await q('form [type=submit]').isDisabled() && await page.getByText(/Такое письмо уже отправляли/).isVisible()
+    && await save(page) === miss, 'Повтор письма должен быть объяснён и заблокирован без расхода попытки.')
+  await q('select[name=day]').selectOption('2026-03-03')
+  await send()
+  await phase('hunt:target2')
+
+  const before = await save(page)
+  requireThat(!await q('#finding').isVisible(), 'Общий вход появился до сопоставления.')
+  await journal()
+  requireThat(await q('[data-tx]').count() === 5, 'На входе к Тимуру нужны пять операций.')
+  await q('[data-tx=T5]').press('Enter')
+  requireThat(await q('[data-address=A1]').isVisible() && await q('[data-address=A4]').isVisible()
+    && !/95\s*%/.test(await q('dialog').innerText()), 'T5 должен показывать два входа без веса неподтверждённой связи.')
+  await click('[data-confirm]')
+  requireThat(/95\s*%/.test(await q('dialog').innerText()), 'После сопоставления T5 не появился вес версии.')
+  await click('[data-return]')
+  const linked = await save(page)
+  requireThat(linked !== before && await q('#finding').isVisible(), 'Связь A1 и A4 не сохранилась при возврате к сцене.')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await phase('hunt:target2')
+  requireThat(await q('#finding').isVisible() && await save(page) === linked, 'После перезагрузки пропала находка или изменился журнал.')
+  await compare()
+  requireThat((await q('dialog').innerText()).includes('В открытых операциях общего входа пока нет')
+    && await save(page) === linked, 'Пара A4 и A2 преждевременно подтверждена или записана.')
+  await page.keyboard.press('Escape')
+  await journal()
+  await click('[data-tx=T5]')
+  await click('[data-address=A4]')
+  await click('[data-open]')
+  await compare()
+  requireThat(/95\s*%/.test(await q('dialog').innerText()), 'После открытия A4 не удалось подтвердить A4 и A2.')
+  await click('[data-return]')
+  await letter(3)
+  requireThat(await q('select[name=as] option[value=A2]').count() === 0, 'После подтверждения цепочки свой адрес A2 остался в кандидатах.')
+  await fill('A3', '1200000', '2026-03-17')
+  await send()
+  await phase('receive')
+  const finalSave = await save(page)
+  requireThat(JSON.parse(finalSave).actions.map(([type]) => type).join() === 'continue,attack,attack,link,open,link,attack',
+    'Журнал должен содержать только семь принятых ходов от пролога до решения о получении.')
+  await page.reload()
+  await phase('receive')
+  requireThat(await save(page) === finalSave, 'При восстановлении за границей охоты изменилось сохранение.')
+  return { actions: 7, duplicateBlocked: true, triesAfterLinks: 3, restored: ['hunt:target1', 'hunt:target2', 'receive'] }
+}
+
+export async function verifyHuntBlocked({ page, open }, requireThat) {
+  const { q, click, phase, letter, fill, send } = controls(page, requireThat)
+  await page.setViewportSize({ width: 320, height: 568 })
+  await open('index.html')
+  await q('#continue').waitFor()
+  await page.evaluate(key => localStorage.setItem(key, '{'), saveKey)
+  await page.reload()
+  const status = q('#save-status')
+  await status.waitFor()
+  requireThat((await status.innerText()).trim(), 'Ошибка сохранения осталась без пояснения.')
+  await click('#continue')
+  for (const [index, day] of ['2026-02-23', '2026-03-03', '2026-03-10'].entries()) {
+    await phase('hunt:target1')
+    await letter(3 - index)
+    await fill('A3', '300000', day)
+    await send()
+  }
+  await phase('hunt:target2')
+  requireThat(await q('#feedback').isVisible() && /попыт/i.test(await q('#feedback').innerText()),
+    'После третьей ошибки не видно сообщения об исчерпании попыток.')
+  await letter(3)
+  requireThat(await save(page) === '{', 'Переход к Тимуру затёр повреждённое сохранение.')
+  return { warning: true, previousIntact: true, failedLetters: 3, nextTries: 3 }
+}

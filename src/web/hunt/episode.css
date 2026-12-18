@@ -1,0 +1,27 @@
+#cover{display:grid;place-content:center;min-height:100vh;min-height:100dvh;padding:30px 6vw;text-align:center;background:radial-gradient(ellipse at 50% 48%,#11243380,#050914e0 85%),linear-gradient(#07111b4d,#080b14c9),url('/hunt/art/room.png') center/cover}
+.chapter-card{max-width:44rem;text-shadow:0 2px 12px #060810}
+#chapter,.source{font:14px/1.5 var(--ui);letter-spacing:.13em;color:#f4d5a7}
+#chapter{text-transform:uppercase}
+#cover-title{font:400 clamp(48px,7.2vw,110px)/1.12 var(--hand);margin:20px 0 32px;color:var(--ember);outline:none}
+#operations{display:flex;justify-content:center;flex-wrap:wrap;gap:16px 34px}
+#operations span{padding:12px 0;border-block:1px solid #e7cc9b88;font:17px/1.4 var(--book)}
+#summary{max-width:36rem;margin:auto;font-size:clamp(16px,2vw,21px);line-height:1.6}
+#cover button{display:inline-flex;align-items:center;gap:24px;color:#ffe4b5;margin:36px auto 26px;padding:13px 22px;font:500 19px/1.4 var(--book);border:1px solid #ddb274a6;background:#0c1423bf}
+#cover button:hover{color:white;background:#362715da}
+#cover button svg{width:34px}
+.source{font-size:13px;letter-spacing:.02em}
+#notice{position:fixed;top:16px;right:4vw;max-width:min(70vw,440px);pointer-events:none;color:#fff0d7;font:16px/1.4 var(--ui);text-shadow:0 1px 4px #000}
+#notice p{margin:0 0 6px;padding:10px 14px;background:#080f1aee;border-left:2px solid var(--ember)}
+body.clean #notice,body:has(dialog[open]) #notice{display:none}
+#save-status{color:#ffdf9f}
+#page .picks{flex-wrap:wrap;row-gap:14px}
+#tried p{margin-top:5px}
+@media(max-width:600px),(max-height:480px){
+  #notice{font-size:14px;top:9px}
+  #notice p{padding:6px 9px}
+  #cover-title{margin:12px 0 17px}
+  #cover button{margin:22px 0 17px}
+  #operations{gap:8px 20px}
+  #operations span{padding:7px 0;font-size:15px}
+  #cover:has(~ #notice p:not([hidden])){padding-top:112px}
+}

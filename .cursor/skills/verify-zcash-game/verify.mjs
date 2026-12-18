@@ -9,12 +9,13 @@ import { extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { debugActions, verifyAutosave, verifyDebug, verifyDebugRelease, verifyDebugRetry, withDevServer } from './debug.mjs'
+import { verifyHunt, verifyHuntBlocked } from './hunt.mjs'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const prefix = '/verify/nested/'
 const mime = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm',
-  '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.ttf': 'font/ttf', '.svg': 'image/svg+xml', '.png': 'image/png',
 }
 const phases = ['prologue', 'hunt:target1', 'hunt:target2', 'receive', 'hunt:target3', 'dest', 'hide', 'key', 'account', 'cash', 'defense', 'court', 'end']
 const cliPrologue = [1, 1, 2, 2, 2, 1, 1, 2, 2, 2, 1]
@@ -48,7 +49,7 @@ function requirePrologue(scene) {
 
 async function startServer() {
   const dist = await realpath(join(root, 'dist')).catch(() => null)
-  requireThat(dist && ['check.html', 'sound.html'].every((page) => existsSync(join(dist, page))), 'Сначала выполните pnpm build для обеих страниц.')
+  requireThat(dist && ['index.html', 'check.html', 'sound.html'].every((page) => existsSync(join(dist, page))), 'Сначала выполните pnpm build для трёх страниц.')
   const served = new Map()
   const server = createServer(async (request, response) => {
     try {
@@ -115,6 +116,11 @@ async function withPage(browser, url, drive, { allowLocalWebSocket = false } = {
 }
 
 const webChecks = [
+  ['V7-hunt', ['index.html', 'Марат', 'Неверная дата', 'Перезагрузка', 'Повтор', 'Верное письмо', 'Тимур', 'T5',
+    'Сопоставить входы', 'Перезагрузка', 'Проверить A4 и A2', 'Открыть A4', 'Повторить проверку', 'Верное письмо', 'Перезагрузка'],
+    context => verifyHunt(context, requireThat)],
+  ['V7-hunt-blocked', ['index.html', 'Повреждённое сохранение', 'Перезагрузка', 'Три ошибки', 'Тимур'],
+    context => verifyHuntBlocked(context, requireThat)],
   ['V1-browser', phases.map((phase) => `check.html?scene=${phase}`), async ({ read }) => {
     const observed = []
     for (const [index, phase] of phases.entries()) {
@@ -373,7 +379,12 @@ const built = await record('launch', [prefix, 'Chromium'], async () => {
   return { path: prefix }
 })
 try {
-  const ready = built && await record('doctor', ['check.html', 'sound.html'], () => withPage(browser, host.url, async ({ read, open, page }) => {
+  const ready = built && await record('doctor', ['index.html', 'check.html', 'sound.html'], () => withPage(browser, host.url, async ({ read, open, page }) => {
+    await open('index.html')
+    await page.locator('#continue').waitFor()
+    const artwork = await page.evaluate(() => ['room', 'desk', 'portrait-marat', 'portrait-timur']
+      .every(id => document.getElementById(id)?.naturalWidth > 0))
+    requireThat(artwork, 'Не загрузились портреты или фон охоты под вложенным путём.')
     const result = await read('check.html')
     requireThat(result.live === false && result.same === null && Number.isInteger(result.notes) && result.notes > 0 && result.runs === 76, 'Ожидались сохранённые данные без сверки живой расшифровки и 76 маршрутов.')
     await open('sound.html')
@@ -381,7 +392,7 @@ try {
     const styled = await page.evaluate(() => [...document.querySelectorAll('link[rel~="stylesheet"]')]
       .every(link => link.sheet?.cssRules.length > 0))
     requireThat(styled, 'Редактор звуков не загрузил внешние стили. Проверьте путь и тип text/css.')
-    return { live: false, same: null, notes: result.notes, routes: result.runs, soundEditorReady: true, servedSha256: host.fingerprint() }
+    return { live: false, same: null, notes: result.notes, routes: result.runs, prologueReady: true, artwork, soundEditorReady: true, servedSha256: host.fingerprint() }
   }))
   if (!doctorOnly) {
     const release = ['dist', `${prefix}debug.html`]
