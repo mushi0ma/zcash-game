@@ -18,6 +18,8 @@ export function choiceChecks(requireThat) {
       ['Чистый старт', 'Выйти из разговора', 'Escape', 'Дать слово на цели ' + route.pledgeTarget,
         'Обычное поручение на другой цели', 'Восстановление', route.key, 'Доверие', 'Показания', 'Приговор', 'Разбор'],
       context => pact(context, requireThat, route)]),
+    ['V9-touch-journal', ['Чистый старт', 'Звонок Дамиру', 'Двойное касание', 'Тимур', 'Открытие журнала'],
+      context => tablet(context, requireThat), { mobile: true }],
     ...['handoff', 'pattern'].map(action => ['V9-touch-' + action,
       ['Чистый старт', 'Марат', 'Тимур', action, 'Двойное касание', 'Приём средств', 'Выбор адреса'],
       context => touch(context, requireThat, action), { mobile: true }]),
@@ -316,30 +318,7 @@ async function touch({ page, open }, requireThat, action) {
     await clue()
   }
 
-  const button = q('dialog[open] [data-' + action + ']')
-  await button.scrollIntoViewIfNeeded()
-  const box = await button.boundingBox()
-  requireThat(box, 'Подтверждение не видно на узком экране.')
-  const x = Math.round(box.x + box.width / 2)
-  const y = Math.round(box.y + box.height / 2)
-  const before = JSON.parse(await save()).actions.length
-  const writes = await countWrites(page)
-  const touches = await page.evaluateHandle(action => {
-    const hits = []
-    window.addEventListener('click', event => {
-      const button = event.target.closest('button')
-      if (event.pointerType === 'touch') hits.push({
-        target: button?.hasAttribute('data-' + action) ? action : button?.dataset.choice,
-        time: event.timeStamp,
-      })
-    }, true)
-    return hits
-  }, action)
-  await page.touchscreen.tap(x, y)
-  await page.touchscreen.tap(x, y)
-  const [first, second] = await touches.jsonValue()
-  requireThat(first?.target === action && second?.target === 'same' && second.time - first.time < 350,
-    'Не воспроизвелось перекрытие двух кнопок при быстром касании. Проверьте компоновку.')
+  const { before, writes, second } = await doubleTap({ page, q, save }, requireThat, action, 'same')
   await phase('receive')
   const after = JSON.parse(await save()).actions
   const move = action === 'handoff' ? 'delegate' : 'pattern'
@@ -351,4 +330,49 @@ async function touch({ page, open }, requireThat, action) {
   requireThat(await writes.evaluate(count => count()) === 2 && JSON.parse(await save()).actions.at(-1)[0] === 'choose',
     'После двойного касания выбор адреса не принят ровно один раз.')
   return { move, repeatedOver: second.target, writes: 2 }
+}
+
+async function tablet({ page, open }, requireThat) {
+  const { q, phase, save } = await start({ page, open }, requireThat, { width: 768, height: 1024 })
+  await q('#call').tap()
+  await q('[data-unconditional]').tap()
+  const { writes, second } = await doubleTap({ page, q, save }, requireThat, 'handoff', 'investigate')
+  await phase('hunt:target2')
+  const after = await save()
+  requireThat(!await q('dialog[open]').count() && await q('#investigate').isVisible(),
+    'Второе касание открыло журнал Тимура без решения игрока.')
+  requireThat(JSON.parse(after).actions.map(a => a[0]).join() === 'continue,delegate', 'Ожидалось одно поручение.')
+  await page.waitForFunction(at => performance.now() - at >= 350, second.time)
+  await q('#investigate').tap()
+  requireThat(await q('dialog[open][data-mode=journal]').isVisible() && await save() === after &&
+    await writes.evaluate(count => count()) === 1, 'Намеренное открытие журнала не сработало или изменило партию.')
+  return { move: 'delegate', repeatedOver: second.target, writes: 1 }
+}
+
+async function doubleTap({ page, q, save }, requireThat, action, expectedTarget) {
+  const button = q('dialog[open] [data-' + action + ']')
+  await button.scrollIntoViewIfNeeded()
+  const box = await button.boundingBox()
+  requireThat(box, 'Подтверждение не видно на экране.')
+  const x = Math.round(box.x + box.width / 2)
+  const y = Math.round(box.y + box.height / 2)
+  const before = JSON.parse(await save()).actions.length
+  const writes = await countWrites(page)
+  const touches = await page.evaluateHandle(action => {
+    const hits = []
+    window.addEventListener('click', event => {
+      const button = event.target.closest('button')
+      if (event.pointerType === 'touch') hits.push({
+        target: button?.hasAttribute('data-' + action) ? action : button?.dataset.choice ?? button?.id,
+        time: event.timeStamp,
+      })
+    }, true)
+    return hits
+  }, action)
+  await page.touchscreen.tap(x, y)
+  await page.touchscreen.tap(x, y)
+  const [first, second] = await touches.jsonValue()
+  requireThat(first?.target === action && second?.target === expectedTarget && second.time - first.time < 350,
+    'Не воспроизвелось перекрытие двух кнопок при быстром касании. Проверьте компоновку.')
+  return { before, writes, second }
 }

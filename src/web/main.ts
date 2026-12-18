@@ -36,19 +36,24 @@ function play(game: ReturnType<typeof openGame>) {
   byId('new-game').onclick = () => confirmRestart(reset)
 
   // Второе касание может прийти уже в другую сцену, в том числе после закрытия dialog.
-  let previous: { x: number; y: number; at: number } | undefined
+  let previous: { x: number; y: number; at: number; phase: string | undefined } | undefined
   document.addEventListener('click', event => {
     const { clientX: x, clientY: y, timeStamp: at } = event
     const touch = event instanceof PointerEvent && event.pointerType === 'touch'
-    const repeatTap = touch && previous && at - previous.at < 350 && Math.hypot(x - previous.x, y - previous.y) < 12
-    previous = touch ? { x, y, at } : undefined
-    if (!(event.target instanceof Element) || !event.target.closest(
-      '[data-choice], [data-next], [data-plead], [data-pact], [data-handoff], [data-send], [data-pattern]')) return
-    // Chromium может продолжить счётчик на намеренном касании другой кнопки.
-    if (touch ? repeatTap : event.detail > 1) {
+    const phase = document.body.dataset.phase
+    const move = event.target instanceof Element && event.target.closest(
+      '[data-choice], [data-next], [data-plead], [data-pact], [data-handoff], [data-send], [data-pattern]')
+    // При смене фазы повтор может открыть и обычный элемент интерфейса, например журнал.
+    // На сенсорном экране detail может вырасти до 3 уже на намеренном нажатии.
+    const repeat = touch
+      ? previous && (phase !== previous.phase || move) && at - previous.at < 350 && Math.hypot(x - previous.x, y - previous.y) < 12
+      : move && event.detail > 1
+    if (repeat) {
       event.preventDefault()
       event.stopPropagation()
+      return
     }
+    previous = touch ? { x, y, at, phase } : undefined
   }, true)
   document.addEventListener('keydown', event => {
     if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) event.preventDefault()
