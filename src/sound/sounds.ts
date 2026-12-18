@@ -189,7 +189,7 @@ export function effectOf(e: GameEvent): EffectId | null {
     }
     case 'phase': return 'phase'
     // Решение игрок принимает кнопкой, у неё уже есть click.
-    case 'chose': return null
+    case 'pact': case 'delegate': case 'chose': return null
   }
 }
 

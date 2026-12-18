@@ -1,10 +1,12 @@
-import { projectScene, type Action, type AttackResult, type GameEvent } from '../game/engine.ts'
+import { projectScene, type Action, type GameEvent } from '../game/engine.ts'
 import { loadData } from './data.ts'
 import { openGame } from './game-save.ts'
+import { turning } from './turning.ts'
+import { messages } from './hunt/letter.ts'
 import { trial } from './trial.ts'
 import { trail, chapterName } from './trail.ts'
 import { setupAmbience } from './hunt/ambience.ts'
-import { closeBook, confirmRestart, showHunt, type PairResult } from './hunt/book.ts'
+import { closeBook, confirmRestart, showHunt, type HuntUpdate } from './hunt/book.ts'
 
 const byId = (id: string) => document.getElementById(id)!
 const stage = byId('stage')
@@ -14,19 +16,15 @@ const moment = byId('moment')
 const notice = byId('notice')
 const feedback = byId('feedback')
 const warning = byId('save-status')
-const messages: Record<AttackResult, string> = {
-  ok: 'Письмо принято.',
-  own: 'Получатель узнал собственный адрес.',
-  stranger: 'Получатель платил на этот адрес только один раз.',
-  amount: 'Сумма отличается от обычной.',
-  day: 'В этот день счёта не ждали.',
-}
 
 function response(events: GameEvent[]) {
+  if (events.some(e => e.type === 'pact' && e.status === 'pending')) return 'Дамир взял дело. Вы обещали показать поступления.'
+  if (events.some(e => e.type === 'delegate')) return 'Дамир берёт дело на себя. Его показания в суде станут весомее.'
   const letter = events.find(e => e.type === 'attack')
   if (!letter) return ''
   const last = events.some(e => e.type === 'out-of-tries')
-  return messages[letter.result] + (last ? ' Попытки закончились.' : '')
+  if (last) return messages[letter.result] + ' Попытки закончились. Дело завершено, ошибки остались в переписке.'
+  return messages[letter.result] + (letter.result === 'ok' ? '' : ' В журнале есть подсказка.')
 }
 
 function play(game: ReturnType<typeof openGame>) {
@@ -37,26 +35,31 @@ function play(game: ReturnType<typeof openGame>) {
 
   byId('new-game').onclick = () => confirmRestart(reset)
 
-  // Второе нажатие может попасть уже в кнопку следующего вопроса.
-  let previous: { x: number; y: number; at: number } | undefined
-  moment.addEventListener('click', event => {
-    if (!event.detail || !(event.target instanceof Element) ||
-        !event.target.closest('[data-choice], [data-next], [data-plead]')) {
-      previous = undefined
-      return
-    }
+  // Второе касание может прийти уже в другую сцену, в том числе после закрытия dialog.
+  let previous: { x: number; y: number; at: number; phase: string | undefined } | undefined
+  document.addEventListener('click', event => {
     const { clientX: x, clientY: y, timeStamp: at } = event
-    // У касаний detail может остаться 1 при повторе или вырасти до 3 уже на другой кнопке.
     const touch = event instanceof PointerEvent && event.pointerType === 'touch'
-    const repeatTap = touch && previous && at - previous.at < 350 && Math.hypot(x - previous.x, y - previous.y) < 12
-    previous = touch ? { x, y, at } : undefined
-    if (touch ? repeatTap : event.detail > 1) {
+    const phase = document.body.dataset.phase
+    const move = event.target instanceof Element && event.target.closest(
+      '[data-choice], [data-next], [data-plead], [data-pact], [data-handoff], [data-send], [data-pattern]')
+    // При смене фазы повтор может открыть и обычный элемент интерфейса, например журнал.
+    // На сенсорном экране detail может вырасти до 3 уже на намеренном нажатии.
+    const repeat = touch
+      ? previous && (phase !== previous.phase || move) && at - previous.at < 350 && Math.hypot(x - previous.x, y - previous.y) < 12
+      : move && event.detail > 1
+    if (repeat) {
       event.preventDefault()
       event.stopPropagation()
+      return
     }
+    previous = touch ? { x, y, at, phase } : undefined
   }, true)
+  document.addEventListener('keydown', event => {
+    if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) event.preventDefault()
+  })
 
-  function render(message = '', pair?: PairResult, events: GameEvent[] = []) {
+  function render(message = '', update?: HuntUpdate, events: GameEvent[] = []) {
     const { view, revision, status } = game.current()
     const frame = projectScene(view)
     const hunt = frame.hunt
@@ -75,15 +78,17 @@ function play(game: ReturnType<typeof openGame>) {
       }
       if (action.type === 'open' && hunt) {
         const added = (result.view.hunt?.txs.length ?? 0) - hunt.txs.length
-        const change = added ? 'Новых операций · ' + added : 'Новых операций нет.'
-        render('Адрес ' + hunt.labels.addresses[action.address] + ' открыт. ' + change)
+        render('', { opened: action.address, added })
         return
       }
       render(response(result.events), undefined, result.events)
     }
 
-    if (!pair) closeBook()
+    if (!update) closeBook()
     document.body.dataset.phase = frame.phase
+    const turn = frame.phase === 'receive' || frame.phase === 'hunt:target3' || frame.phase === 'dest'
+    after.classList.toggle('turning-active', turn)
+    byId('chapter-bar').hidden = turn
     stage.hidden = !hunt
     cover.hidden = !frame.preview
     after.hidden = Boolean(hunt || frame.preview)
@@ -97,8 +102,8 @@ function play(game: ReturnType<typeof openGame>) {
     feedback.hidden = !message
 
     if (hunt && (frame.target?.id === 'target1' || frame.target?.id === 'target2')) {
-      showHunt(hunt, frame.graph, frame.target.id, send, reset, pair)
-      if (!pair && message) byId('investigate').focus({ preventScroll: true })
+      showHunt(hunt, frame.graph, frame.target.id, send, reset, update)
+      if (!update && message) byId('investigate').focus({ preventScroll: true })
       return
     }
 
@@ -130,9 +135,10 @@ function play(game: ReturnType<typeof openGame>) {
       moment.replaceChildren(trial(projectScene(view, show), reveal, answer, proceed, draft))
       moment.querySelector<HTMLElement>('[data-reveal]')?.focus()
     }
-    moment.replaceChildren(frame.verdict
-      ? trial(frame, reveal, answer, proceed, draft)
-      : trail(frame, events, option => send({ type: 'choose', option }), proceed))
+    const choose = (option: string) => send({ type: 'choose', option })
+    if (turn) moment.replaceChildren(turning(frame, choose, proceed, () => confirmRestart(reset)))
+    else if (frame.verdict) moment.replaceChildren(trial(frame, reveal, answer, proceed, draft))
+    else moment.replaceChildren(trail(frame, events, choose))
     window.scrollTo(0, 0)
     moment.querySelector('h1')?.focus({ preventScroll: true })
   }

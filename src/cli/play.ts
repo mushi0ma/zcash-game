@@ -106,8 +106,13 @@ for (;;) {
     const name = (a: string) => h.labels.addresses[a] + ' · ' + short(a)
     const closed = seen.filter((x) => !h.opened.includes(x))
     const pick = async (title: string, list: string[]) => (console.log(title), ask(list))
-    const todo = await pick(`Осталось попыток: ${h.triesLeft}`, ['Написать жертве от чужого имени', 'Отметить: у двух адресов один владелец', ...closed.map((x) => `Открыть ${name(x)}`)])
-    if (todo > 1) a = { type: 'open', address: closed[todo - 2] }
+    const todo = await pick(`Осталось попыток: ${h.triesLeft}`, ['Написать жертве от чужого имени', 'Отметить: у двух адресов один владелец', ...closed.map((x) => `Открыть ${name(x)}`),
+      'Передать дело Дамиру (его показания станут весомее)', ...(h.pattern ? ['Отправить по образцу без выбора даты'] : []),
+      ...(h.offer ? ['Пообещать Дамиру показать поступления в обмен на помощь. Отказ позже усилит показания.'] : [])])
+    if (todo === closed.length + 2) a = { type: 'delegate' }
+    else if (todo === closed.length + 3 + Number(!!h.pattern)) a = { type: 'pact' }
+    else if (todo === closed.length + 3) a = { type: 'pattern' }
+    else if (todo > 1) a = { type: 'open', address: closed[todo - 2] }
     else if (todo === 1) a = { type: 'link', a: seen[await pick('Первый адрес', seen.map(name))], b: seen[await pick('Второй адрес', seen.map(name))] }
     else
       a = {
@@ -135,6 +140,8 @@ for (;;) {
   for (const e of r.events) {
     if (e.type === 'dispute') console.log({ ok: 'Улика ослабла.', weak: 'Почти не подействовало.', caught: 'Ключ показал, что это ложь.' }[e.result])
     if (e.type === 'link') console.log(e.proven ? 'Засчитано: они тратили монеты вместе.' : 'Не доказано: в открытых операциях общего входа пока нет.')
+    if (e.type === 'pact') console.log({ pending: 'Вы обещали показать поступления.', kept: 'Вы сдержали слово.', broken: 'Вы нарушили обещание.' }[e.status])
+    if (e.type === 'delegate') console.log('Дамир берёт дело на себя.')
     if (e.type === 'attack') console.log(ANSWERS[e.result])
     if (e.type === 'out-of-tries') console.log('Попытки кончились.')
   }

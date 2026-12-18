@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isMainThread, parentPort, workerData } from 'node:worker_threads'
+import { checkChoiceRoutes, checkDelegate, checkPriorLetters, patternPath } from './HuntReplay.mjs'
+import { checkPromise } from './PactReplay.mjs'
 
 const gameFields = ['phase', 'misses', 'hide', 'key', 'account', 'cash', 'access', 'replies', 'preview', 'advance']
 const encode = (fields, record) => fields.map((field) => record[field] ?? '-').join('|')
@@ -54,14 +56,18 @@ export function gameSnapshot(state, current) {
   })
 }
 
-export async function replay({ root, edges, firstMisses, disclosureOnly = false }) {
-  const { act, view, newGame, stepsOf, projectScene } = await import(pathToFileURL(join(root, 'src/game/engine.ts')))
+export async function replay({ root, edges, firstMisses, profiles = [], disclosureOnly = false }) {
+  const { act, view, newGame, stepsOf, projectScene, InvalidAction } = await import(pathToFileURL(join(root, 'src/game/engine.ts')))
   const { DECISIONS, ENDINGS } = await import(pathToFileURL(join(root, 'src/game/content.ts')))
   const data = await loadRecordedData(root)
+  const { Session } = await import(pathToFileURL(join(root, 'src/game/session.ts')))
   const seen = new Set()
   const actual = new Set()
   const representatives = new Map()
   const tryStep = (state, action) => act(state, action, data)
+
+  const scene = state => projectScene(view(state, data))
+  const strategy = { scene, play: tryStep, InvalidAction }
 
   function observe(state, actions) {
     const current = view(state, data)
@@ -84,7 +90,12 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
     if (decision) assert(current.decision.options.length > 0, model)
     assert.equal(current.disputes.length > 0, state.phase === 'defense', model)
     seen.add(model)
-    if (!representatives.has(model)) representatives.set(model, actions)
+    if (!representatives.has(model)) {
+      representatives.set(model, actions)
+      if (!board) {
+        for (const type of ['delegate', 'pattern', 'pact']) assert.throws(() => tryStep(state, { type }), InvalidAction)
+      }
+    }
 
     if (state.phase === 'prologue') {
       assert.deepEqual(current.preview, {
@@ -140,7 +151,7 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
     const result = tryStep(from.state, action)
     assert.equal(JSON.stringify(from.state), before)
     const to = observe(result.state, [...from.actions, action])
-    const transition = edge(from.model, to.model)
+    const transition = edge(from.model, to.model, action.type === 'delegate' ? 'Delegate' : 'Play')
     const changed = from.view.phase !== to.view.phase
     assert.deepEqual(result.events.filter(e => e.type === 'phase'),
       changed ? [{ type: 'phase', phase: to.view.phase }] : [], transition)
@@ -163,6 +174,7 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
       const board = current.view.hunt
       const good = i === misses
       assert(board && board.triesLeft === 3 - i)
+      checkDelegate(current.state, step(current, { type: 'delegate' }), scene)
       step(current, { type: 'link', a: current.view.target.address, b: board.payees[0].address })
       const letter = letters(board).find((option) => {
         if (board.tried.some((past) => option.day === past.day && option.amount === past.amount && option.as === past.as)) {
@@ -205,6 +217,8 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
     const keys = new Set()
     let pitches = 0
     let fewestMisses = Infinity
+    let exits = 0
+    let longest = 0
     while (pending.length) {
       const state = pending.pop()
       const { id, hunt: board, visible } = boardFrame(state)
@@ -241,17 +255,33 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
         }
       }
 
+      const misses = []
       let hits = 0
       const options = letters(board)
       for (const option of options) {
         const result = tryStep(state, option)
         if (result.events.some((event) => event.type === 'attack' && event.result === 'ok')) hits++
+        else misses.push(option)
       }
       assert(hits >= 1)
+      // Позиции Board не включают ошибки. Проверяем оба выхода после 0, 1 и 2 разных промахов.
+      let prefix = state
+      for (let i = 0; i <= 2; i++) {
+        if (i) prefix = tryStep(prefix, misses[i - 1]).state
+        assert.equal(scene(prefix).hunt.triesLeft, 3 - i)
+        if (i && state === begin) {
+          checkPriorLetters(prefix, strategy)
+          checkPriorLetters(prefix, strategy, true)
+        }
+        checkPromise(prefix, strategy)
+        checkDelegate(prefix, tryStep(prefix, { type: 'delegate' }), scene)
+        longest = Math.max(longest, patternPath(prefix, strategy).length - 1)
+        exits++
+      }
       pitches += options.length
       fewestMisses = Math.min(fewestMisses, options.length - hits)
     }
-    return { boards: keys.size, pitches, fewestMisses }
+    return { boards: keys.size, pitches, fewestMisses, exits, longest }
   }
 
   function walk(current, routes, endings) {
@@ -286,7 +316,7 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
       assert.equal(end.state.phase, 'end')
       assert.throws(() => tryStep(end.state, { type: 'continue' }))
       // Done в TLC означает завершение, которому в движке соответствует отказ на действие.
-      actual.add(edge(end.model, end.model))
+      actual.add(edge(end.model, end.model, 'Play'))
 
       const verdict = court.view.verdict
       assert.deepEqual(verdict, end.view.verdict)
@@ -351,7 +381,15 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
     walk(hunt(second, secondMisses), routes, endings)
     rows.push(routes)
   }
-  return { seen, actual, boards, boardGraph, rows, endings, representatives }
+  const pactGraph = { states: new Set(), edges: new Set() }
+  function recordPact(from, to, label) {
+    pactGraph.states.add(from)
+    pactGraph.states.add(to)
+    pactGraph.edges.add(edge(from, to, label))
+  }
+  const runtime = { ...strategy, data, Session, first: first.state, projectScene, recordPact }
+  const choices = profiles.map(profile => checkChoiceRoutes(profile, rows[0], runtime))
+  return { seen, actual, boards, boardGraph, rows, endings, representatives, choices, pactGraph }
 }
 
 if (!isMainThread) parentPort.postMessage(await replay(workerData))

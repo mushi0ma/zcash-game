@@ -113,3 +113,26 @@ test('каждая защита проецирует только улики и 
     }
   }
 })
+
+test('во всех ветках дела AQYL новые платежи и сравнение ключа не перенумеровывают адреса', () => {
+  for (const choices of complete({})) {
+    let s = sceneAt('dest', data, { receive: choices.receive })
+    const seen = new Map<string, number>()
+    for (;;) {
+      const v = view(s, data)
+      for (const reveal of [false, true, false]) {
+        const scene = projectScene(v, reveal)
+        const addresses = scene.graph.nodes.filter(n => n.kind === 'address')
+        assert.deepEqual(new Set(Object.keys(scene.addressNumbers)), new Set(addresses.map(a => a.id)))
+        assert.equal(new Set(Object.values(scene.addressNumbers)).size, addresses.length)
+        for (const { id } of addresses) {
+          if (seen.has(id)) assert.equal(scene.addressNumbers[id], seen.get(id), s.phase)
+          else seen.set(id, scene.addressNumbers[id])
+        }
+      }
+      if (s.phase === 'end') break
+      if (v.decision) s = act(s, { type: 'choose', option: choices[v.decision.id]! }, data).state
+      else s = act(s, s.phase === 'defense' ? { type: 'dispute', id: null } : { type: 'continue' }, data).state
+    }
+  }
+})

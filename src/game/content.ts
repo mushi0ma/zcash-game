@@ -57,6 +57,8 @@ export type Choices = { [D in DecisionId]?: keyof (typeof DECISIONS)[D]['options
 export const TRUST = {
   start: 50,
   wrongGuess: -10,
+  kept: 15,
+  broken: -20,
   full: 30,
   incoming: -5,
   refuse: -30,
@@ -82,6 +84,9 @@ export const EVIDENCE = {
   /** Показания сообщника о первом адресе: рассерженный сообщник рассказывает подробнее. */
   accomplice: 0.5,
   accompliceAngry: 0.75,
+  /** Каждое поручение усиливает показания непосредственного участника. */
+  perDelegation: 0.1,
+  brokenPact: 0.15,
   angryBelow: 40,
   exchange: 0.95,
   dropIdentity: 0.9,

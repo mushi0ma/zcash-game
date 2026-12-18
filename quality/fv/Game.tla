@@ -15,15 +15,15 @@ Go(p,q) == /\ phase = p /\ phase' = q
            /\ UNCHANGED <<misses, hide, key, account, cash, access, replies>>
 Start == Go("prologue", "hunt:target1")
 Investigate == /\ phase \in Hunts /\ UNCHANGED vars
-Letter(ok) ==
+ResolveHunt(ok) ==
     /\ phase \in Hunts
     /\ LET leave == ok \/ misses = 2
            dest == IF phase = "hunt:target1" THEN "hunt:target2" ELSE "receive"
        IN /\ phase' = IF leave THEN dest ELSE phase
           /\ misses' = IF leave THEN 0 ELSE misses + 1
     /\ UNCHANGED <<hide, key, account, cash, access, replies>>
-Correct == Letter(TRUE)
-Wrong == Letter(FALSE)
+Correct == ResolveHunt(TRUE)
+Wrong == ResolveHunt(FALSE)
 Receive == Go("receive", "hunt:target3")
 Third == Go("hunt:target3", "dest")
 Destination == Go("dest", "hide")
@@ -48,11 +48,15 @@ Reply ==
     /\ UNCHANGED <<misses, hide, key, account, cash, access>>
 Verdict == Go("court", "end")
 Done == /\ phase = "end" /\ UNCHANGED vars
-Next == /\ (Start \/ Investigate \/ Correct \/ Wrong \/ Receive \/ Third
+Play == /\ (Start \/ Investigate \/ Correct \/ Wrong \/ Receive \/ Third
             \/ Destination \/ Route \/ GiveKey \/ ChooseAccount \/ CashOut
             \/ Reply \/ Verdict \/ Done)
         /\ preview' = IF phase = "prologue" THEN 0 ELSE preview
         /\ advance' = IF phase' \in {"prologue", "hunt:target3", "court"} THEN 1 ELSE 0
+\* Поручение меняет фазу так же, как успех. Переписку и показания сверяет replay.
+Delegate == ResolveHunt(TRUE) /\ UNCHANGED <<preview, advance>>
+Next == Play \/ Delegate
+DelegateGate == (phase \in Hunts) <=> ENABLED Delegate
 Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
 
 Attempts == /\ misses \in 0..2 /\ (phase \notin Hunts => misses = 0)

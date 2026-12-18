@@ -16,7 +16,7 @@ test('два клика, повтор и перезапуск не переис�
   assert.equal(accepted.events.length, 1)
   const copy = session.current()
   const hunt = copy.view.hunt!
-  hunt.tried.push({ as: '', day: '', amount: 0 })
+  hunt.tried.push({ as: '', day: '', amount: 0, reason: 'day' })
   hunt.days.pop()
   assert.equal(session.current().view.hunt!.tried.length, 0)
   assert.equal(session.current().view.hunt!.days.length, 3)
@@ -104,7 +104,7 @@ test('View не отдаёт ссылки на историю, дни и кэш 
     if (v.hunt) {
       v.hunt.days.pop()
       v.hunt.linked.push(['x', 'y'])
-      v.hunt.tried.push({ as: '', amount: 0, day: '' })
+      v.hunt.tried.push({ as: '', amount: 0, day: '', reason: 'day' })
     }
     v.lessons.splice(0)
     assert.deepEqual(view(state, data), expected)

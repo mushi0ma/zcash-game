@@ -145,8 +145,10 @@ function evidence(s: GameState, d: GameData, withKey: boolean): CaseFile {
   const letters = (wrong: unknown[]) => Math.min(EVIDENCE.lettersMax, EVIDENCE.letters + wrong.length * EVIDENCE.lettersPerMistake)
   const say = (b: string, weight: number, source: string, a = PLAYER) => file.claims.push({ a, b: addrId(b), weight, source })
 
-  say(first, letters(s.wrong.target1), LETTERS[0])
-  say(s.choices.receive === 'fresh' ? second : first, letters(s.wrong.target2), LETTERS[1])
+  if (!s.delegated?.includes('target1') || s.wrong.target1.length) say(first, letters(s.wrong.target1), LETTERS[0])
+  if (!s.delegated?.includes('target2') || s.wrong.target2.length) {
+    say(s.choices.receive === 'fresh' ? second : first, letters(s.wrong.target2), LETTERS[1])
+  }
   say(first, accompliceWeight(s), ACCOMPLICE_TALKED)
   say(d.cast.accomplice.shielded, 1, 'Сообщник назвал свой адрес', personId('accomplice'))
 
@@ -159,7 +161,12 @@ function evidence(s: GameState, d: GameData, withKey: boolean): CaseFile {
   return file
 }
 
-const accompliceWeight = (s: GameState) => (trustOf(s) < EVIDENCE.angryBelow ? EVIDENCE.accompliceAngry : EVIDENCE.accomplice)
+function accompliceWeight(s: GameState) {
+  const base = trustOf(s) < EVIDENCE.angryBelow ? EVIDENCE.accompliceAngry : EVIDENCE.accomplice
+  const regular = (s.delegated ?? []).filter(target => target !== s.pact).length
+  const penalty = s.pact && s.choices.key === 'refuse' ? EVIDENCE.brokenPact : 0
+  return base + regular * EVIDENCE.perDelegation + penalty
+}
 const graph = (s: GameState, d: GameData, file: CaseFile) => graphOf(stepsOf(s, d), file, d)
 
 function fromVictims(g: Graph, d: GameData, to: NodeId) {
@@ -245,7 +252,7 @@ export function lessonSummary(s: GameState, d: GameData): LessonSummary {
   // Перебор занимает больше кадра, а экран может спрашивать view() часто.
   const done = known.get(d) ?? new Map<string, LessonSummary>()
   known.set(d, done)
-  const key = JSON.stringify([s.choices, s.wrong])
+  const key = JSON.stringify([s.choices, s.wrong, s.delegated, s.pact])
   if (!done.has(key)) done.set(key, findLessons({ ...s, dispute: null }, d))
   return done.get(key)!
 }

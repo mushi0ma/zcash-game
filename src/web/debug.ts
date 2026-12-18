@@ -169,6 +169,7 @@ function actions(v: SceneView, revision: number, disputeId: (index: number) => s
     const { years, money } = v.verdict
     panel.append(el('h3', (v.phase === 'defense' ? 'Запрос обвинения' : 'Приговор') + ' · ' + years + ' г. · ' + amount(money.kept)))
   }
+  if (v.pact) panel.append(el('p', 'Обещание · ' + v.pact.target + ' · ' + v.pact.status))
   if (v.canContinue) panel.append(button('continue', 'Продолжить  →', () => send({ type: 'continue' })))
   if (decision) panel.append(el('h3', decision.question), line(...decision.options.map(o =>
     button('choose-' + o.id, o.text, () => send({ type: 'choose', option: o.id })))))
@@ -192,7 +193,11 @@ function actions(v: SceneView, revision: number, disputeId: (index: number) => s
       button('attack', 'Отправить письмо · осталось ' + hunt.triesLeft, () => send({
         type: 'attack', as: hunt.payees[who.selectedIndex].address, amount: hunt.amounts[sum.selectedIndex], day: hunt.days[day.selectedIndex],
       })))
-    for (const miss of hunt.tried) panel.append(el('small', 'Уже отправлено · ' + [name(miss.as), amount(miss.amount), miss.day].join(' · ')))
+    if (hunt.pattern) panel.append(button('pattern', 'Отправить по образцу · ' + name(hunt.pattern.as) + ' · ' + amount(hunt.pattern.amount),
+      () => send({ type: 'pattern' })))
+    panel.append(button('delegate', 'Передать дело Дамиру', () => send({ type: 'delegate' })))
+    if (hunt.offer) panel.append(button('pact', 'Пообещать показать поступления', () => send({ type: 'pact' })))
+    for (const miss of hunt.tried) panel.append(el('small', 'Уже отправлено · ' + [name(miss.as), amount(miss.amount), miss.day, miss.reason].join(' · ')))
     panel.append(el('details', el('summary', 'Открытые операции · ' + hunt.txs.length), ...hunt.txs.map(t =>
       el('p', transactions[t.txid] + ' · ' + new Date(t.at * 1000).toISOString().slice(0, 10) + ' · ' + t.from.map(name).join(' + ') + ' → ' +
         t.to.map(o => name(o.address) + ' ' + amount(o.value)).join(', ')))))
@@ -247,6 +252,8 @@ function describe(e: GameEvent): string {
   switch (e.type) {
     case 'open': return 'Открыт адрес на доске'
     case 'phase': return 'Фаза → ' + e.phase
+    case 'pact': return 'Обещание · ' + e.target + ' · ' + e.status
+    case 'delegate': return 'Передано сообщнику · ' + e.target
     case 'attack': return 'Письмо · ' + e.target + ' · ' + e.result
     case 'link': return e.proven ? 'Общий вход подтверждён' : 'В открытых операциях общего входа пока нет'
     case 'out-of-tries': return 'Попытки исчерпаны · ' + e.target

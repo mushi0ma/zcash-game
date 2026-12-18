@@ -29,6 +29,10 @@ export function projectScene(view: View, reveal = false) {
   const opened = reveal ? view.revealed : null
   const graph = opened ?? view.graph
   const nodes = new Set(graph.nodes.map(node => node.id))
+  // Сведения биржи могут стать концом нового перевода. Их номера уже заняты в первом кадре AQYL.
+  const addresses = new Set(graph.nodes.filter(n => n.kind === 'address').map(n => n.id))
+  const ordered = new Set([...view.caseAddresses.filter(id => addresses.has(id)), ...addresses])
+  const addressNumbers = Object.fromEntries([...ordered].map((id, i) => [id, i + 1]))
   const linked = (a: NodeId, b: NodeId) => graph.links.some(l =>
     (l.a === a && l.b === b) || (l.a === b && l.b === a))
 
@@ -60,9 +64,9 @@ export function projectScene(view: View, reveal = false) {
   }))
   const mode: 'public' | 'revealed' = opened ? 'revealed' : 'public'
   return structuredClone({
-    phase: view.phase, observer: view.observer, preview: view.preview,
-    mode, canReveal: Boolean(view.revealed), graph,
-    target: view.target, decision: view.decision, account: view.account,
+    phase: view.phase, delegated: view.delegated, pact: view.pact, observer: view.observer, preview: view.preview,
+    mode, canReveal: Boolean(view.revealed), graph, addressNumbers,
+    target: view.target, decision: view.decision, account: view.account, destination: view.destination,
     hunt: view.hunt && { ...view.hunt, labels: huntLabels(view.hunt) },
     canContinue: view.canContinue, trust: view.trust, time: view.time, progress: view.progress,
     disputes, verdict, endingText, yearsWithoutDispute: view.yearsWithoutDispute, lessons,

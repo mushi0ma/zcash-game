@@ -6,10 +6,10 @@
 //
 // Сохранения клиента проходят через Session. Сырой снимок не является входом движка.
 
-import { addrId, buildGraph, payees, type TimedTx } from '../core/graph.ts'
+import { addrId, buildGraph, cluster, payees, type TimedTx } from '../core/graph.ts'
 import { visibleSteps, withTxs, type ShownStep } from '../core/story.ts'
 import type { CaseFile, Disclosure, Graph, PublicTx, Step } from '../core/types.ts'
-import { DECISIONS, HUNT_DAYS, MAX_TRIES, TIME, TRUST, type Choices, type DecisionId, type TargetId } from './content.ts'
+import { DECISIONS, EVIDENCE, HUNT_DAYS, MAX_TRIES, TIME, TRUST, type Choices, type DecisionId, type TargetId } from './content.ts'
 import { courtFile, disputable, judge, lessonSummary, policeFile, progress, type Dispute, type DisputeResult, type Lesson, type Progress, type Verdict } from './court.ts'
 
 export { projectScene, type SceneView } from './projection.ts'
@@ -44,6 +44,10 @@ export interface Pitch {
 export interface GameState {
   phase: Phase
   choices: Choices
+  /** У прежних партий без поручений это поле отсутствует. */
+  delegated?: Victim[]
+  /** Цель, ради которой игрок обещал показать поступления. */
+  pact?: Victim
   /** Неудачные письма каждой цели. */
   wrong: Record<Victim, Pitch[]>
   /** Расследование текущей цели: какие адреса игрок открыл и какие пары счёл одним владельцем. */
@@ -53,6 +57,9 @@ export interface GameState {
 }
 
 export type Action =
+  | { type: 'pattern' }
+  | { type: 'delegate' }
+  | { type: 'pact' }
   | { type: 'continue' }
   /** Посмотреть все платежи адреса, который уже виден. */
   | { type: 'open'; address: string }
@@ -64,7 +71,11 @@ export type Action =
   /** Оспорить улику из view.disputes. null: ничего не оспаривать. */
   | { type: 'dispute'; id: string | null }
 
+type Pact = { target: Victim; status: 'pending' | 'kept' | 'broken' }
+
 export type GameEvent =
+  | ({ type: 'pact' } & Pact)
+  | { type: 'delegate'; target: Victim }
   | { type: 'open' }
   /** false: в открытых операциях общего входа пока нет. */
   | { type: 'link'; proven: boolean }
@@ -96,10 +107,18 @@ export const newGame = (): GameState => ({
   dispute: null,
 })
 
+function pactOf(s: GameState): Pact | null {
+  if (!s.pact) return null
+  const key = s.choices.key
+  return { target: s.pact, status: !key ? 'pending' : key === 'refuse' ? 'broken' : 'kept' }
+}
+
 /** Доверие сообщника, 0–100. Всегда следует из решений, отдельно не хранится. */
 export function trustOf(s: GameState): number {
   const key = s.choices.key
-  const t = TRUST.start + (s.wrong.target1.length + s.wrong.target2.length) * TRUST.wrongGuess + (key ? TRUST[key] : 0) + (s.choices.account === 'move' ? TRUST.sawMove : 0)
+  const pact = pactOf(s)
+  const bonus = pact && pact.status !== 'pending' ? TRUST[pact.status] : 0
+  const t = TRUST.start + bonus + (s.wrong.target1.length + s.wrong.target2.length) * TRUST.wrongGuess + (key ? TRUST[key] : 0) + (s.choices.account === 'move' ? TRUST.sawMove : 0)
   return Math.max(0, Math.min(100, t))
 }
 
@@ -163,7 +182,23 @@ export function act(s: GameState, a: Action, d: GameData): { state: GameState; e
   else if (a.type === 'choose' && isDecision(s.phase) && typeof a.option === 'string' && Object.hasOwn(DECISIONS[s.phase].options, a.option)) {
     next.choices = { ...next.choices, [s.phase]: a.option }
     events.push({ type: 'chose', decision: s.phase, option: a.option })
+    const pact = pactOf(next)
+    if (s.phase === 'key' && pact) events.push({ type: 'pact', ...pact })
     advance()
+  } else if (victim && (a.type === 'delegate' || a.type === 'pact')) {
+    next.delegated = [...(s.delegated ?? []), victim]
+    if (a.type === 'pact') {
+      if (s.pact) throw new InvalidAction('Вы уже дали слово. Второй раз это условие не сработает.')
+      next.pact = victim
+      events.push({ type: 'pact', target: victim, status: 'pending' })
+    } else events.push({ type: 'delegate', target: victim })
+    advance()
+  } else if (victim && a.type === 'pattern') {
+    const pattern = boardOf(victim, s, d).pattern
+    if (!pattern) throw new InvalidAction('Сначала проверьте общие входы и найдите три одинаковых платежа.')
+    const { as, amount } = pattern
+    const day = invoice(victim, d).storyTime.slice(0, 10)
+    return act(s, { type: 'attack', as, amount, day }, d)
   } else if (victim && a.type === 'open') {
     const b = boardOf(victim, s, d)
     if (!b.seen.has(a.address)) throw new InvalidAction('этого адреса ещё нет на доске')
@@ -225,6 +260,31 @@ export interface BoardTx {
   to: { address: string; value: number }[]
 }
 
+export interface Pattern {
+  as: string
+  amount: number
+  txids: string[]
+}
+
+/** Основание для письма — только открытые факты. Дата счёта не выводится из интервалов. */
+function patternOf(graph: Graph, target: string, opened: string[], txs: BoardTx[], state: GameState): Pattern | null {
+  if (txs.some(tx => tx.from.slice(1).some(a => !isLinked(state, tx.from[0], a)))) return null
+  const mine = cluster(graph, target)
+  if (mine.size > 1 && !opened.slice(1).some(a => mine.has(addrId(a)))) return null
+  const repeats: Pattern[] = []
+  for (const tx of txs) {
+    if (!mine.has(addrId(tx.from[0]))) continue
+    for (const out of tx.to) {
+      if (mine.has(addrId(out.address))) continue
+      const group = repeats.find(p => p.as === out.address && p.amount === out.value)
+      if (!group) repeats.push({ as: out.address, amount: out.value, txids: [tx.txid] })
+      else if (!group.txids.includes(tx.txid)) group.txids.push(tx.txid)
+    }
+  }
+  const candidates = repeats.filter(p => p.txids.length >= 3)
+  return candidates.length === 1 ? candidates[0] : null
+}
+
 /** Всё, что игрок раскопал о жертве, и из чего он может собрать письмо. */
 function boardOf(v: Victim, s: GameState, d: GameData) {
   const target = d.cast[v].taddrs[0]
@@ -238,7 +298,7 @@ function boardOf(v: Victim, s: GameState, d: GameData) {
   const full = buildGraph(found, noFile)
   const graph: Graph = { ...full, links: full.links.filter((l) => isLinked(s, l.a.slice(5), l.b.slice(5))) }
   return {
-    opened, txs, graph,
+    opened, txs, graph, pattern: patternOf(graph, target, opened, txs, s),
     seen: new Set([target, ...txs.flatMap((t) => [...t.from, ...t.to.map((o) => o.address)])]),
     // По алфавиту: порядок по числу платежей сразу выдавал бы ответ.
     payees: payees(graph, target).filter((p) => !p.own).sort((a, b) => (a.address < b.address ? -1 : 1)),
@@ -247,12 +307,16 @@ function boardOf(v: Victim, s: GameState, d: GameData) {
   }
 }
 
+function invoice(v: Victim, d: GameData) {
+  return d.steps.find((x): x is ShownStep => !x.hidden && x.when.includes(`robbed:${v}`))!
+}
+
 /** Что ответит жертва. Считается по всей её истории, а не по тому, что игрок успел открыть. */
 function answer(v: Victim, p: Pitch, s: GameState, d: GameData): AttackResult {
   const who = payees(buildGraph(huntTxs(v, s, d), noFile), d.cast[v].taddrs[0]).find((x) => x.address === p.as)
   if (!who || who.own) return 'own'
   if (who.count < 2) return 'stranger'
-  const loot = d.steps.find((x): x is ShownStep => !x.hidden && x.when.includes(`robbed:${v}`))!
+  const loot = invoice(v, d)
   if (p.amount !== Math.round(Number(loot.taz) * 1e8)) return 'amount'
   return p.day === loot.storyTime.slice(0, 10) ? 'ok' : 'day'
 }
@@ -262,6 +326,7 @@ export const graphOf = (steps: ShownStep[], file: CaseFile, d: GameData): Graph 
   buildGraph(withTxs(steps, d.txids, d.ledger), file)
 
 export interface Hunt {
+  pattern: Pattern | null
   /** Чьи платежи уже открыты. Цель открыта сразу. */
   opened: string[]
   txs: BoardTx[]
@@ -274,7 +339,9 @@ export interface Hunt {
   /** Варианты дня. */
   days: string[]
   /** Неудачные письма и сколько попыток осталось. */
-  tried: Pitch[]
+  tried: (Pitch & { reason: AttackResult })[]
+  delegationWeight: number
+  offer: { kept: number; broken: number; penalty: number } | null
   triesLeft: number
 }
 
@@ -284,11 +351,15 @@ export interface Preview {
 }
 
 export interface View {
+  delegated: Victim[]
+  pact: Pact | null
   /** Два изолированных факта пролога. Ни один идентификатор не является узлом графа. */
   preview: Preview | null
   phase: Phase
   /** Чьими глазами построен граф. */
   observer: 'player' | 'investigator' | 'court'
+  /** Адреса из исходного дела до появления новых переводов. */
+  caseAddresses: string[]
   graph: Graph
   /** Тот же граф после viewing key. С фазы defense и только если ключ был отдан. */
   revealed: Graph | null
@@ -296,9 +367,10 @@ export interface View {
   target: { id: TargetId; address: string } | null
   /** Расследование. Только пока игрок охотится на первую или вторую цель. */
   hunt: Hunt | null
-  decision: { id: DecisionId; question: string; options: { id: string; text: string }[] } | null
+  decision: { id: DecisionId; question: string; options: { id: string; text: string; cost?: { trust: number; time: number } }[] } | null
   /** Выбор счёта после полного ключа. До решения или при пропуске вопроса — null. */
   account: NonNullable<Choices['account']> | null
+  destination: NonNullable<Choices['dest']> | null
   canContinue: boolean
   trust: number
   /** Со второго акта: сколько выводов частями игрок успеет сделать до задержания. */
@@ -323,36 +395,46 @@ export function view(s: GameState, d: GameData): View {
   const board = victim && boardOf(victim, s, d)
   const steps = stepsOf(s, d)
   const key = s.choices.key
+  function decision(id: DecisionId) {
+    const { question, options } = DECISIONS[id]
+    return { id, question, options: Object.entries(options).map(([option, text]) => {
+      const item = { id: option, text }
+      if (id === 'receive' || id === 'dest') return item
+      const proposed = { ...s, choices: { ...s.choices, [id]: option } }
+      return { ...item, cost: { trust: trustOf(proposed), time: timeOf(proposed) } }
+    }) }
+  }
   const summary = s.phase === 'end' ? lessonSummary(s, d) : null
 
   return {
     phase: s.phase,
+    delegated: [...(s.delegated ?? [])],
+    pact: pactOf(s),
     preview: s.phase === 'prologue' ? {
       location: 'court',
       operations: [{ id: 'sealed-1', opened: false }, { id: 'sealed-2', opened: false }],
     } : null,
     observer: over ? 'court' : hunting ? 'player' : 'investigator',
+    caseAddresses: hunting ? [] : policeFile(d).claims.map(c => c.b),
     graph: board ? board.graph : t ? buildGraph(huntTxs(t, s, d), noFile) : graphOf(steps, hunting ? noFile : over ? courtFile(s, d, false) : policeFile(d), d),
     revealed: over && (key === 'full' || key === 'incoming') ? graphOf(steps, courtFile(s, d, true), d) : null,
     target: t && { id: t, address: t === 'target3' ? d.cast[t].shielded : d.cast[t].taddrs[0] },
     hunt: board && {
+      pattern: board.pattern,
       opened: board.opened,
       txs: board.txs,
       linked: structuredClone(s.board.linked),
       payees: board.payees.map(({ address, count, total }) => ({ address, count, total })),
       amounts: board.amounts,
       days: [...board.days],
-      tried: structuredClone(s.wrong[victim!]),
+      tried: s.wrong[victim!].map(p => ({ ...p, reason: answer(victim!, p, s, d) })),
+      delegationWeight: EVIDENCE.perDelegation,
+      offer: s.pact ? null : { kept: TRUST.kept, broken: TRUST.broken, penalty: EVIDENCE.brokenPact },
       triesLeft: MAX_TRIES - s.wrong[victim!].length,
     },
-    decision: isDecision(s.phase)
-      ? {
-          id: s.phase,
-          question: DECISIONS[s.phase].question,
-          options: Object.entries(DECISIONS[s.phase].options).map(([id, text]) => ({ id, text })),
-        }
-      : null,
+    decision: isDecision(s.phase) ? decision(s.phase) : null,
     account: s.choices.account ?? null,
+    destination: s.choices.dest ?? null,
     canContinue: WATCH.includes(s.phase),
     trust: trustOf(s),
     time: hunting ? null : timeOf(s),

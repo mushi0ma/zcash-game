@@ -67,10 +67,16 @@ function checkModel(scratch, jar, model, projection) {
   return readGraph(readFileSync(join(scratch, model + '.dot'), 'utf8'), projection)
 }
 
-async function checkEngine(graph, boardGraph) {
+async function checkEngine(graph, boardGraph, pactGraph) {
   // 16 пар счётчиков ошибок независимы. Каждый worker берёт одно число ошибок первой охоты.
-  const workers = [0, 1, 2, 3].map((firstMisses) => new Worker(new URL('Replay.mjs', import.meta.url), {
-    workerData: { root, edges: graph.edges, firstMisses },
+  const profiles = [
+    [['pattern', 'pattern'], ['pact', 'pattern']],
+    [['delegate', 'pattern'], ['pact', 'delegate']],
+    [['pattern', 'delegate'], ['pattern', 'pact']],
+    [['delegate', 'delegate'], ['delegate', 'pact']],
+  ]
+  const workers = profiles.map((pair, firstMisses) => new Worker(new URL('Replay.mjs', import.meta.url), {
+    workerData: { root, edges: graph.edges, firstMisses, profiles: pair },
   }))
   const partitions = await Promise.all(workers.map((worker) => new Promise((resolve, reject) => {
     worker.once('message', resolve)
@@ -79,8 +85,8 @@ async function checkEngine(graph, boardGraph) {
   }))).finally(() => Promise.all(workers.map((worker) => worker.terminate())))
 
   const boardAudit = [
-    { boards: 4, pitches: 48, fewestMisses: 11 },
-    { boards: 52, pitches: 1020, fewestMisses: 11 },
+    { boards: 4, pitches: 48, fewestMisses: 11, exits: 12, longest: 0 },
+    { boards: 52, pitches: 1020, fewestMisses: 11, exits: 156, longest: 3 },
   ]
   assert.deepEqual(partitions[0].boards, boardAudit)
   assert.deepEqual(partitions[0].boardGraph, boardGraph, 'Различаются графы Board у TLC и движка')
@@ -100,6 +106,11 @@ async function checkEngine(graph, boardGraph) {
   assert.equal(rows.length, 16)
   const reference = rows[0]
   assert.equal(reference.size, 76)
+  assert.deepEqual(partitions.flatMap(p => p.choices), profiles.flat().map(profile => ({ profile, routes: reference.size })))
+  for (const field of ['states', 'edges']) {
+    const actual = new Set(partitions.flatMap(p => [...p.pactGraph[field]]))
+    assert.deepEqual(actual, pactGraph[field], 'Различаются графы Pact у TLC и сессии')
+  }
   let trials = 0
   for (const routes of rows) {
     assert.deepEqual(routes, reference, 'Набор маршрутов и ответов суда изменился от числа ошибок')
@@ -109,7 +120,10 @@ async function checkEngine(graph, boardGraph) {
   }
   assert.equal(trials, 7744)
   assert.deepEqual(new Set(partitions.flatMap(({ endings }) => [...endings])), new Set(['needless', 'full', 'partial', 'closed']))
-  return { boards: boardAudit.reduce((sum, row) => sum + row.boards, 0), routes: reference.size, trials, representatives }
+  return {
+    boards: boardGraph.states.size, exits: boardAudit.reduce((sum, row) => sum + row.exits, 0),
+    routes: reference.size, choices: profiles.flat().length * reference.size, trials, representatives,
+  }
 }
 
 function copyGame(copy) {
@@ -178,6 +192,22 @@ async function checkBoardControl(scratch, edges) {
   })
 }
 
+async function checkHuntControls(scratch, edges) {
+  for (const [name, find, replace, message] of [
+    ['lost-promise', 'next.pact = victim', 'delete next.pact', /^PromiseGate:/],
+    ['lost-pattern', 'pattern: board.pattern', 'pattern: null', /^PatternGate:/],
+    ['lost-delegate', 'next.delegated = [...(s.delegated ?? []), victim]', 'next.delegated = []', /^DelegateGate:/],
+  ]) {
+    const copy = join(scratch, name)
+    copyGame(copy)
+    const engine = join(copy, 'src/game/engine.ts')
+    const source = readFileSync(engine, 'utf8')
+    assert.equal(source.split(find).length, 2, 'Обновите отрицательный контроль ' + name)
+    writeFileSync(engine, source.replace(find, replace))
+    await assert.rejects(replay({ root: copy, edges, firstMisses: 0 }), { code: 'ERR_ASSERTION', message })
+  }
+}
+
 async function checkIncomingControl(scratch) {
   const copy = join(scratch, 'false-incoming')
   copyGame(copy)
@@ -222,24 +252,30 @@ async function checkStaleControl(scratch) {
 const scratch = mkdtempSync(join(tmpdir(), 'zcash-fv-'))
 try {
   const jar = findTlc()
-  const gameGraph = checkModel(scratch, jar, 'Game')
+  const gameGraph = checkModel(scratch, jar, 'Game', { labels: true })
+  const pairs = new Set([...gameGraph.edges].map(e => e.replace(/ → (Play|Delegate) → /, ' → ')))
   assert.equal(gameGraph.states.size, 81, 'Число состояний Game')
-  assert.equal(gameGraph.edges.size, 109, 'Число различных переходов Game')
+  assert.equal(pairs.size, 109, 'Число различных пар состояний Game')
+  assert.equal(gameGraph.edges.size, 115, 'Число размеченных переходов Game')
   const sessionGraph = checkModel(scratch, jar, 'Session', { fields: ['revision', 'history'], labels: true })
   assert.equal(sessionGraph.states.size, 13, 'Число состояний Session')
   assert.equal(sessionGraph.edges.size, 92, 'Число размеченных переходов Session')
   const boardGraph = checkModel(scratch, jar, 'Board', { fields: ['target', 'opened', 'linked'], labels: true })
   assert.equal(boardGraph.states.size, 56, 'Число состояний Board')
   assert.equal(boardGraph.edges.size, 200, 'Число размеченных переходов Board')
+  const pactGraph = checkModel(scratch, jar, 'Pact', { fields: ['stage', 'delegated', 'promised', 'status', 'key'], labels: true })
+  assert.equal(pactGraph.states.size, 36, 'Число состояний Pact')
+  assert.equal(pactGraph.edges.size, 71, 'Число размеченных переходов Pact')
   const runtime = await loadSession(root)
   checkSessionGraph(runtime, sessionGraph)
   checkStaleAfterReset(runtime)
-  const { boards, routes, trials, representatives } = await checkEngine(gameGraph, boardGraph)
+  const { boards, routes, trials, representatives, exits, choices } = await checkEngine(gameGraph, boardGraph, pactGraph)
   checkRoundTrips(runtime, representatives)
   await checkEarlyDisclosure(scratch, gameGraph.edges)
   await checkPreviewControl(scratch, gameGraph.edges)
   await checkStaleControl(scratch)
   await checkBoardControl(scratch, gameGraph.edges)
+  await checkHuntControls(scratch, gameGraph.edges)
   await checkIncomingControl(scratch)
   await checkMissingOperation(scratch)
   await checkContinueControl(scratch, gameGraph.edges)
@@ -247,16 +283,21 @@ try {
   mkdirSync(cache, { recursive: true })
   writeFileSync(join(cache, 'fv.json'), JSON.stringify({
     states: gameGraph.states.size,
-    edges: gameGraph.edges.size,
+    edges: pairs.size,
+    labeledEdges: gameGraph.edges.size,
     sessionStates: sessionGraph.states.size,
     sessionEdges: sessionGraph.edges.size,
     boardStates: boardGraph.states.size,
     boardEdges: boardGraph.edges.size,
+    pactStates: pactGraph.states.size,
+    pactEdges: pactGraph.edges.size,
   }) + '\n')
-  console.log(`TLC 1.7.4 · Game: ${gameGraph.states.size} состояние, ${gameGraph.edges.size} переходов · 10 проверок прошли`)
+  console.log(`TLC 1.7.4 · Game: ${gameGraph.states.size} состояние, ${pairs.size} пар, ${gameGraph.edges.size} размеченных переходов · 11 проверок прошли`)
   console.log(`TLC 1.7.4 · Session: ${sessionGraph.states.size} состояний, ${sessionGraph.edges.size} размеченных перехода · 5 проверок прошли`)
-  console.log(`TLC 1.7.4 · Board: ${boardGraph.states.size} состояний, ${boardGraph.edges.size} размеченных переходов · 6 проверок прошли`)
+  console.log(`TLC 1.7.4 · Board: ${boardGraph.states.size} состояний, ${boardGraph.edges.size} размеченных переходов · 7 проверок прошли`)
+  console.log(`TLC 1.7.4 · Pact: ${pactGraph.states.size} состояний, ${pactGraph.edges.size} размеченный переход · 6 проверок прошли`)
   console.log(`Движок · ${boards} досок, ${routes} маршрутов, ${trials} исхода суда`)
+  console.log(`Охота · три выхода в ${exits} позициях без прежнего обещания с учётом ошибок, ${choices} маршрутов с судом и восстановлением`)
   console.log(`Сохранения · восстановлены представители ${representatives.size} состояния игры`)
   console.log('Отрицательный контроль · DisclosureGate обнаружил раннее раскрытие в account')
   console.log('Отрицательный контроль · PreviewGate обнаружил открытую операцию в прологе')
@@ -264,6 +305,9 @@ try {
   console.log('Отрицательный контроль · потеря операции полного ключа обнаружена до суда')
   console.log('Отрицательный контроль · ContinueGate обнаружил потерю продолжения у третьей цели')
   console.log('Отрицательный контроль · BoardEvidence обнаружил связь без общего входа')
+  console.log('Отрицательный контроль · PromiseGate обнаружил пропавшее обещание')
+  console.log('Отрицательный контроль · PatternGate обнаружил пропавший образец')
+  console.log('Отрицательный контроль · DelegateGate обнаружил потерю поручения')
   console.log('Отрицательный контроль · StaleTurn обнаружил принятый ход с ревизией до сброса')
 } finally {
   rmSync(scratch, { recursive: true, force: true })
