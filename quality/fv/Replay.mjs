@@ -56,6 +56,7 @@ export function gameSnapshot(state, current) {
 
 export async function replay({ root, edges, firstMisses, disclosureOnly = false }) {
   const { act, view, newGame, stepsOf, projectScene } = await import(pathToFileURL(join(root, 'src/game/engine.ts')))
+  const { DECISIONS, ENDINGS } = await import(pathToFileURL(join(root, 'src/game/content.ts')))
   const data = await loadRecordedData(root)
   const seen = new Set()
   const actual = new Set()
@@ -289,6 +290,15 @@ export async function replay({ root, edges, firstMisses, disclosureOnly = false 
 
       const verdict = court.view.verdict
       assert.deepEqual(verdict, end.view.verdict)
+      assert.equal(projectScene(court.view).endingText, null, 'Разбор до окончания суда')
+      const summary = projectScene(end.view)
+      assert.equal(summary.endingText, ENDINGS[verdict.ending])
+      assert.deepEqual(summary.lessons, end.view.lessons.map(lesson => ({
+        ...lesson,
+        decisions: lesson.decisions.map(({ id, chosen }) => ({
+          id, chosen, label: DECISIONS[id].options[choices[id]],
+        })),
+      })), 'Разбор должен называть именно принятые решения')
       assert(verdict.years >= 2 && verdict.years <= 10)
       if (pick === null) silent = end.view
       assert.equal(end.view.yearsWithoutDispute, silent.verdict.years, 'База сравнения при молчании')

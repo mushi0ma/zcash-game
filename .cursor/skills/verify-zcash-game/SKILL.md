@@ -32,5 +32,6 @@ description: Проверка zcash-game через игровой экран, C
 ## Команды
 
 - `pnpm verify --doctor` проверяет готовность трёх страниц.
+- `pnpm verify --trail` запускает диагностику и [V8](features/trail.md) от выбора адреса до четырёх финалов.
 - `pnpm verify` проходит карту. Прямой вызов из `game/` — `node .cursor/skills/verify-zcash-game/verify.mjs`.
 - При изменении доступных путей обнови карту через `/maintain-verification-skill`.

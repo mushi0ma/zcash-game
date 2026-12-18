@@ -1,4 +1,5 @@
 import type { NodeId } from '../core/types.ts'
+import { DECISIONS, ENDINGS } from './content.ts'
 import type { Hunt, View } from './engine.ts'
 
 type Pair = [NodeId, NodeId]
@@ -49,6 +50,14 @@ export function projectScene(view: View, reveal = false) {
     ...view.verdict,
     charges: view.verdict.charges.map(({ path, ...charge }) => ({ ...charge, edges: edges(path) })),
   }
+  const endingText = view.phase === 'end' && verdict ? ENDINGS[verdict.ending] : null
+  const lessons = view.lessons.map(lesson => ({
+    ...lesson,
+    decisions: lesson.decisions.map(({ id, chosen }) => {
+      const options: Record<string, string> = DECISIONS[id].options
+      return { id, chosen, label: options[chosen] }
+    }),
+  }))
   const mode: 'public' | 'revealed' = opened ? 'revealed' : 'public'
   return structuredClone({
     phase: view.phase, observer: view.observer, preview: view.preview,
@@ -56,6 +65,6 @@ export function projectScene(view: View, reveal = false) {
     target: view.target, decision: view.decision, account: view.account,
     hunt: view.hunt && { ...view.hunt, labels: huntLabels(view.hunt) },
     canContinue: view.canContinue, trust: view.trust, time: view.time, progress: view.progress,
-    disputes, verdict, yearsWithoutDispute: view.yearsWithoutDispute, lessons: view.lessons,
+    disputes, verdict, endingText, yearsWithoutDispute: view.yearsWithoutDispute, lessons,
   })
 }

@@ -1,0 +1,151 @@
+const saveKey = 'zcash-game-save-v2'
+// Партия 5477af9 после двух верных писем. Смена формата или набора данных требует проверки переноса.
+const checkpoint = JSON.stringify({
+  version: 2, dataset: '6c420ef72c824df5c1f3348a26f4b154e0f2f146414edc38f5d170e9c5dcacce',
+  actions: [['continue'], ['attack', 1, 1, 1], ['attack', 0, 1, 1]],
+})
+
+const routes = [
+  ['closed', 'fresh drop separate refuse later', 'silent', 'closed', 3, 217000],
+  ['partial', 'fresh drop separate incoming later', 'silent', 'partial', 4, 217000],
+  ['full', 'fresh drop together full stay later', 'silent', 'full', 9, 0],
+  ['move', 'fresh drop together full move later', 'silent', 'partial', 5, 994000],
+  ['public', 'same exchange public full', 'silent', 'needless', 9, 0],
+  ['pair-first', 'fresh exchange separate refuse now', 0, 'needless', 9, 0],
+  ['pair-second', 'fresh exchange separate refuse now', 1, 'needless', 7, 0],
+]
+
+export function trailChecks(requireThat) {
+  return routes.map(([id, answers, reply, ending, years, kept]) => {
+    const [receive, dest, hide, key, ...tail] = answers.split(' ')
+    const choices = { dest, hide, key }
+    for (const choice of tail) choices[choice === 'move' || choice === 'stay' ? 'account' : 'cash'] = choice
+    const actions = ['v2', receive, 'hunt:target3', ...Object.values(choices), 'defense', reply, 'court', 'end', 'Перезагрузка']
+    const route = { receive, choices, reply, ending, years, kept, narrow: id === 'full', reduced: id !== 'closed' }
+    return ['V8-' + id, actions, context => verifyTrail(context, requireThat, route)]
+  })
+}
+
+async function verifyTrail({ page, open, read }, requireThat, route) {
+  const { receive, choices, reply, ending, years, kept, narrow } = route
+  const { key } = choices
+  const q = selector => page.locator('#moment').locator(selector)
+  const save = () => page.evaluate(name => localStorage.getItem(name), saveKey)
+  const phase = async name => {
+    requireThat(await page.locator('body').getAttribute('data-phase') === name, 'Ожидалась фаза ' + name + '.')
+    requireThat(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Сцена шире экрана в ' + name + '.')
+  }
+  const choose = option => q('[data-choice="' + option + '"]').click()
+
+  const third = await read('check.html?scene=hunt:target3')
+  const full = await read('check.html?scene=defense&hide=together&key=full&account=stay&cash=later')
+  const notes = full.revealed.payments.filter(p => p.memo)
+  requireThat(notes.length === 2 && third.target.address, 'Не удалось получить контрольные признаки закрытых данных.')
+  const publicOnly = async () => {
+    const html = await page.locator('body').evaluate(body => body.outerHTML)
+    requireThat(!html.includes('wallet:player') && !html.includes('Ваш счёт') && notes.every(p => !html.includes(p.memo)),
+      'В публичном кадре остались скрытый счёт или записка.')
+  }
+  await page.evaluate(([name, save]) => localStorage.setItem(name, save), [saveKey, checkpoint])
+  if (route.reduced) await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize(narrow ? { width: 320, height: 568 } : { width: 1024, height: 768 })
+  await open('index.html')
+  await page.locator('body[data-phase]').waitFor()
+  await phase('receive')
+  await publicOnly()
+  requireThat(await save() === checkpoint && await q('[data-choice]').count() === 2
+    && !await q('[data-time], [data-progress]').count(), 'Получение должно восстановиться с двумя вариантами без шкал.')
+  await choose(receive)
+  await phase('hunt:target3')
+  await publicOnly()
+  requireThat(await q('[data-sealed]:visible').count() === 2 && !await q('form, [data-choice], [data-time], [data-progress], [data-reveal]').count()
+    && !await page.locator('#investigate').isVisible() && !(await page.content()).includes(third.target.address),
+  'У третьей цели должны остаться две закрытые операции без полного адреса и управления охотой.')
+  await q('[data-next]').press('Enter')
+  for (const [name, choice] of Object.entries(choices)) {
+    await phase(name)
+    await publicOnly()
+    requireThat(!await q('[data-reveal]').count(), 'Сравнение с ключом доступно до защиты.')
+    if (name === 'dest') {
+      const expected = receive === 'same' ? '1' : '2'
+      const linked = await q('[data-progress=linked]').innerText()
+      requireThat(await q('[data-time]').innerText() === expected
+        && await q('[data-progress]:visible').count() === 3 && (receive === 'same' ? /100\s*%/ : /\b0\s*%/).test(linked),
+      'Начальное время или шкалы AQYL не соответствуют решению о получении.')
+    }
+    if (name === 'dest' && route.reduced) {
+      const length = JSON.parse(await save()).actions.length
+      await q('[data-choice="' + choice + '"]').dblclick()
+      await phase('hide')
+      requireThat(JSON.parse(await save()).actions.length === length + 1, 'Двойной клик принял лишнее решение.')
+    } else if (narrow && (name === 'hide' || name === 'key')) {
+      // Две точки одного тапа без задержек драйвера. Следующая кнопка
+      // принимает осознанное касание, даже если Chrome продолжает счётчик.
+      await q('[data-choice="' + choice + '"]').evaluate((button, first) => {
+        const tap = (target, detail, y) => target.dispatchEvent(new PointerEvent('click', {
+          pointerType: 'touch', bubbles: true, detail, clientX: 195, clientY: y,
+        }))
+        if (first) {
+          tap(button, 1, 411)
+          tap(document.querySelector('[data-choice="full"]'), 2, 411)
+        } else tap(button, 3, 394)
+      }, name === 'hide')
+    } else await choose(choice)
+  }
+  await phase('defense')
+  const before = await save()
+  await publicOnly()
+  const reveal = q('[data-reveal]')
+  if (key === 'refuse') {
+    requireThat(!await reveal.count(), 'При отказе в ключе осталось раскрытие.')
+  } else {
+    const fifth = q('[data-dispute="4"]')
+    if (narrow) await fifth.click()
+    const verifyPick = async opened => {
+      if (!narrow) return
+      requireThat(await fifth.getAttribute('aria-pressed') === 'true' && await q('[data-plead]').isEnabled(),
+        'При сравнении сброшен черновик возражения №05.')
+      requireThat((await fifth.innerText()).includes('Ваш счёт') === opened,
+        'Улика №05 должна называть счёт только при раскрытии.')
+    }
+    await reveal.click()
+    await verifyPick(true)
+    const expected = notes.filter(p => key === 'full' || p.to === 'wallet:player').map(p => p.memo)
+    const html = await page.locator('body').evaluate(body => body.outerHTML)
+    const actual = await q('[data-memo]:visible').allInnerTexts()
+    requireThat(actual.length === expected.length && expected.every(memo => actual.includes(memo))
+      && notes.every(p => expected.includes(p.memo) || !html.includes(p.memo)) && await save() === before,
+    'Сравнение изменило партию или показало неверные записки.')
+    await reveal.click()
+    await verifyPick(false)
+    requireThat(await reveal.evaluate(el => el === document.activeElement), 'После скрытия потерян фокус.')
+    await publicOnly()
+  }
+  if (reply !== 'silent') {
+    const first = await q('[data-dispute="0"] small').innerText()
+    const second = await q('[data-dispute="1"] small').innerText()
+    requireThat(first && second && first !== second, 'Улики с одинаковым текстом должны различаться парами узлов.')
+  }
+  await q('[data-dispute="' + reply + '"]').click()
+  await phase('defense')
+  requireThat(await save() === before, 'Выбор возражения или просмотр записали ход без подтверждения.')
+  await q('[data-plead]').click()
+  const verdict = async name => {
+    await phase(name)
+    await publicOnly()
+    requireThat(Number.parseInt(await q('[data-years]').innerText(), 10) === years
+      && Math.round(Number.parseFloat((await q('[data-kept]').innerText()).replace(',', '.')) * 1e8) === kept
+      && await q('[data-years]').isVisible() && await q('[data-kept]').isVisible(),
+    'Приговор или остаток не совпал с ожидаемым в ' + name + '.')
+  }
+  await verdict('court')
+  await q('[data-next]').click()
+  await verdict('end')
+  const final = await save()
+  await page.reload()
+  await page.locator('body[data-phase]').waitFor()
+  await verdict('end')
+  requireThat(await q('[data-ending]').getAttribute('data-ending') === ending && await save() === final,
+    'После восстановления изменился финал или журнал.')
+  return { ending, years, kept, restored: true }
+}

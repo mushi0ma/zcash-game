@@ -1,4 +1,5 @@
 import type { Action, BoardTx, SceneView } from '../../game/engine.ts'
+import { icon, node } from '../elements.ts'
 import { date, letter, money } from './letter.ts'
 
 const names = {
@@ -19,27 +20,11 @@ const menuButton = document.getElementById('menu')!
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 let origin: HTMLElement | null = null
 
-function node<K extends keyof HTMLElementTagNameMap>(tag: K, css: string, ...items: (string | Node)[]) {
-  const el = document.createElement(tag)
-  el.className = css
-  el.append(...items)
-  return el
-}
-
 function button(key: string, css: string, run: () => void, ...items: (string | Node)[]) {
   const el = node('button', css, ...items)
   el.dataset[key] = ''
   el.onclick = run
   return el
-}
-
-function icon(id: string) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  const use = document.createElementNS(svg.namespaceURI, 'use')
-  use.setAttribute('href', '#' + id)
-  svg.append(use)
-  svg.setAttribute('aria-hidden', 'true')
-  return svg
 }
 
 const option = (key: string, title: string, run: () => void) => button(key, 'minor', run, title, icon('go'))
