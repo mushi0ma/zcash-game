@@ -1,0 +1,106 @@
+.turning .turn-tools .chain-open {
+  color: var(--gold);
+  padding-inline: 9px;
+  border-left: 1px solid #d0b27670;
+}
+.chain-open svg { width: 20px; height: 20px }
+.turning .turn-panel[open]:has(.chain) {
+  width: min(624px, calc(100vw - 20px));
+  max-height: calc(100dvh - 18px);
+  padding: clamp(15px, 3.5vw, 32px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 30% 26%,#f9f1dc,#ecdebf 85%,#e2cfac);
+}
+.turning .turn-panel:has(.chain) header { position: static; margin-bottom: 0; background: transparent }
+.chain {
+  --rule: 1px solid #79543162;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  font: 16px/1.35 var(--ui);
+}
+.chain-caption { font-size: 14px; color: #654831; margin-bottom: 16px }
+.chain-board, .chain-result { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin }
+.chain button { min-height: 44px; text-align: center }
+.chain button:focus-visible { outline: 2px solid var(--wine); outline-offset: -2px }
+.chain .chain-slip {
+  display: grid;
+  grid-template-columns: 16% 1fr 27% 24%;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  min-height: 54px;
+  padding-inline: 8px;
+  font-variant-numeric: tabular-nums;
+  border-bottom: var(--rule);
+}
+.chain-slip strong { font: 600 1.15em/1.2 var(--book) }
+.chain-slip i { text-align: right; color: var(--wine); font: 1.28em/1.15 var(--hand) }
+.chain-slip[aria-pressed=false] i { font: 1.4em/1 var(--book); padding-right: 6px }
+.chain-slip[aria-pressed=true] { background: #8b5b240d }
+.chain-slip:hover, .chain-slots button:hover { background: #b6813824 }
+.chain .chain-start { color: #fff0d0; background: #342b25 }
+.chain-start i { color: #ffd395 }
+.chain-locked { grid-column: 2/4; display: flex; align-items: center; gap: .25em }
+.chain-locked svg { width: 1.25em; height: 1.35em; stroke-width: 3 }
+.chain-slots { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 16px; gap: 4px }
+.chain-slots button { color: #614531; padding: 7px 0; border: 1px dashed #7354387d; font-size: .94em }
+.chain-slots b { display: block; font: 600 1.15em/1.4 var(--book) }
+.chain-slots button[aria-pressed=true] { border: 1px solid var(--wine); box-shadow: inset 0 -3px var(--wine); color: var(--wine); background: #bb553016 }
+.chain-note { color: #672d20; font: 500 16px/1.45 var(--book); padding-block: 14px; min-height: 6.2em; border-bottom: var(--rule) }
+.chain-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 14px }
+.chain-foot .chain-check { padding: 0 16px; background: var(--wine); color: #fff4de; margin-left: auto }
+.turning dialog .chain-check:hover { color: white; background: #6b2318 }
+.chain-check:disabled { opacity: .55 }
+.chain-foot .chain-exit { color: var(--wine); margin-left: auto }
+.chain-result { font: 400 16px/1.52 var(--book); outline: none }
+.chain-result h3 { font: 30px/1.15 var(--hand); margin: 0 }
+.chain-result b { font: 500 18px var(--ui); padding-top: 12px; margin: 12px 0 5px; border-top: var(--rule); display: block; color: var(--wine) }
+@media (max-width: 580px), (max-height: 650px) {
+  .turning .turn-panel[open]:has(.chain) { padding: 14px }
+  .turning .turn-panel:has(.chain) header h2 { font-size: 22px }
+  .chain { font-size: 14px }
+  .chain .chain-slip { min-height: 44px; padding-inline: 2px }
+  .chain-caption { font-size: 13px; margin-bottom: 7px }
+  .chain-slip i { font-size: 1.14em }
+  .chain-slots { margin-top: 8px; gap: 2px }
+  .chain-slots button { padding-block: 3px; font-size: 12px }
+  .chain-note { min-height: 0; font: 15px/1.3 var(--ui); padding-block: 8px }
+  .chain-foot { gap: 0 8px; padding-top: 5px }
+  .chain-foot .chain-check { padding-inline: 10px }
+}
+@media (max-width: 420px) {
+  .chain-foot .chain-exit { width: 100%; border-top: var(--rule) }
+  .chain-foot .chain-check { flex: 1 }
+}
+@media (max-width: 355px) {
+  .turning .turn-tools .chain-open { font-size: 13px; padding-inline: 5px; gap: 2px }
+  .chain-open svg { display: none }
+  .chain .chain-slip { font-size: 13px }
+  .chain .chain-locked svg { display: none }
+  .chain-slots button { font-size: 11px }
+}
+
+@media (max-height: 480px) and (min-width: 540px) {
+  .turning .turn-panel[open]:has(.chain) { width: min(810px, calc(100vw - 16px)); padding-block: 8px }
+  .turning .turn-panel:has(.chain) header { margin-top: -4px }
+  .turning .turn-panel:has(.chain) header h2 { font-size: 19px }
+  .chain-caption { position: absolute; right: 56px; top: 19px; font-size: 12px }
+  .chain-board { display: grid; grid-template-columns: 1fr 1.06fr; column-gap: 10px; grid-template-rows: auto auto 1fr }
+  .chain-board[hidden] { display: none }
+  .chain-list { grid-row: 1/4; grid-column: 2 }
+  .chain-note { font-size: 14px; padding-block: 5px; border-bottom: 0 }
+  .chain-slots { margin-top: 4px }
+  .chain-foot { padding-top: 0 }
+  .chain .chain-slip { font-size: 13px }
+  .chain-slots button { font-size: 11px }
+  .chain-locked svg { display: none }
+  .chain-result h3 { font-size: 24px }
+}
+@media (max-width: 355px), (max-height: 480px) and (max-width: 660px) {
+  .chain-slip i { font-size: 13px; font-family: var(--ui) }
+  .chain-note { font-size: 14px }
+  .chain .chain-locked { font-size: 12px }
+}

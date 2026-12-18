@@ -4,6 +4,8 @@ import { ledger } from './trial.ts'
 import { huntText } from './hunt/text.ts'
 import { decisionLabels, type Language } from './i18n.ts'
 import { turningText } from './turning-text.ts'
+import { paymentChain } from './chain.ts'
+import { chainText } from './chain-text.ts'
 
 type Controls = {
   language: Language
@@ -122,7 +124,7 @@ function explain(frame: SceneView, text: typeof turningText.ru) {
   return info
 }
 
-function navigation(root: HTMLElement, scene: HTMLElement, frame: SceneView, { language, restart, mountLanguage }: Controls) {
+function navigation(root: HTMLElement, scene: HTMLElement, frame: SceneView, { language, next, restart, mountLanguage }: Controls) {
   const text = turningText[language]
   const common = huntText[language]
   const panel = node('dialog', 'turn-panel')
@@ -133,6 +135,14 @@ function navigation(root: HTMLElement, scene: HTMLElement, frame: SceneView, { l
   menu.setAttribute('aria-label', common.menu)
   const help = button('hint', () => open(text.hint, explain(frame, text)), text.hint)
   const tools = node('div', 'turn-tools', menu, help)
+  if (frame.phase === 'hunt:target3' && frame.canContinue) {
+    const title = chainText[language].title
+    const browse = button('chain', () => {
+      open(title, paymentChain(language, () => { close(); next() }))
+    }, icon('link'), title)
+    browse.className = 'chain-open'
+    tools.append(browse)
+  }
   if (frame.phase === 'dest') {
     tools.append(button('case', () => {
       const file = ledger(frame, language)
