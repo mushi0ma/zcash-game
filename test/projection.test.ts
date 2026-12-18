@@ -65,6 +65,7 @@ test('разбор сравнивает сроки без возражения �
   const finish = (id: string | null) => {
     const court = act(state, { type: 'dispute', id }, data).state
     assert.equal(projectScene(view(court, data)).yearsWithoutDispute, null)
+    assert.equal(projectScene(view(court, data)).endingText, null)
     return view(act(court, { type: 'continue' }, data).state, data)
   }
   const argued = finish(defense.disputes[0].id)
@@ -74,6 +75,9 @@ test('разбор сравнивает сроки без возражения �
   assert.equal(argued.yearsWithoutDispute, silent.verdict?.years)
   assert.deepEqual(argued.lessons, silent.lessons)
   assert.equal(argued.lessons[0].yearsSaved, 4)
+  const final = projectScene(argued)
+  assert.ok(final.endingText)
+  assert.equal(final.lessons[0].decisions[0].label, 'Всё сразу')
   for (const reveal of [false, true]) assert.equal(projectScene(argued, reveal).yearsWithoutDispute, 8)
 })
 
