@@ -262,3 +262,11 @@ body.paused .turning *{animation-play-state:paused}
  .turning [data-turning-menu]{width:44px;height:44px}
  .turning [data-hint],.turning [data-case]{padding-inline:4px}
 }
+@container (max-height:545px) and (min-aspect-ratio:6/5) {
+  .turning .turn-panel:has(#language){width:min(530px,calc(100vw - 32px));padding-block:12px}
+  .turning .turn-panel:has(#language) header{position:static;margin-block:0 2px}
+  .turning .turn-panel:has(#language)>button{min-height:44px}
+  .turning .turn-language{display:flex;align-items:center;justify-content:center;gap:12px}
+  .turning .turn-language .note{font:14px/1.3 var(--ui);margin:0}
+  .turning .turn-language #language{margin:0;flex:none;max-width:45%}
+}

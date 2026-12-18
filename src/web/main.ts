@@ -3,6 +3,7 @@ import { loadData } from './data.ts'
 import { intro, readLanguage, saveLanguage, type Language } from './i18n.ts'
 import { openGame } from './game-save.ts'
 import { turning } from './turning.ts'
+import { turningText } from './turning-text.ts'
 import { huntText } from './hunt/text.ts'
 import { messages } from './hunt/letter.ts'
 import { trial } from './trial.ts'
@@ -144,7 +145,7 @@ function play(game: ReturnType<typeof openGame>) {
       showWarning(intro[locale])
       feedback.textContent = error?.[locale] ?? response(events, locale)
     }
-    setSceneLanguage(hunt || frame.preview ? language : 'ru')
+    setSceneLanguage(hunt || frame.preview || turn ? language : 'ru')
     feedback.hidden = !feedback.textContent
 
     if (hunt && (frame.target?.id === 'target1' || frame.target?.id === 'target2')) {
@@ -184,23 +185,39 @@ function play(game: ReturnType<typeof openGame>) {
       return
     }
 
-    document.title = chapterName(frame.phase)
-    byId('act-name').textContent = document.title
     const proceed = () => send({ type: 'continue' })
-    function answer(index: number | null) {
-      if (index === null) send({ type: 'dispute', id: null })
-      else if (view.disputes[index]) send({ type: 'dispute', id: view.disputes[index].id })
-    }
-    const draft: { index?: number | null } = {}
-    function reveal(show: boolean) {
-      if (game.current().revision !== revision) return
-      moment.replaceChildren(trial(projectScene(view, show), reveal, answer, proceed, draft))
-      moment.querySelector<HTMLElement>('[data-reveal]')?.focus()
-    }
     const choose = (option: string) => send({ type: 'choose', option })
-    if (turn) moment.replaceChildren(turning(frame, choose, proceed, () => confirmRestart(reset)))
-    else if (frame.verdict) moment.replaceChildren(trial(frame, reveal, answer, proceed, draft))
-    else moment.replaceChildren(trail(frame, events, choose))
+    if (turn) {
+      const draw = () => {
+        document.title = language === 'ru' ? chapterName(frame.phase)
+          : frame.phase === 'dest' ? 'Act II  /  ' + turningText.en.dest : 'Act I  /  The Hunter'
+        const scene = turning(frame, {
+          language, choose, next: proceed, restart: () => confirmRestart(reset, language),
+          mountLanguage: panel => languagePicker(panel, () => {
+            setSceneLanguage(language)
+            draw().openMenu()
+          }),
+        })
+        moment.replaceChildren(scene.root)
+        return scene
+      }
+      draw()
+    } else {
+      document.title = chapterName(frame.phase)
+      byId('act-name').textContent = document.title
+      function answer(index: number | null) {
+        if (index === null) send({ type: 'dispute', id: null })
+        else if (view.disputes[index]) send({ type: 'dispute', id: view.disputes[index].id })
+      }
+      const draft: { index?: number | null } = {}
+      function reveal(show: boolean) {
+        if (game.current().revision !== revision) return
+        moment.replaceChildren(trial(projectScene(view, show), reveal, answer, proceed, draft))
+        moment.querySelector<HTMLElement>('[data-reveal]')?.focus()
+      }
+      if (frame.verdict) moment.replaceChildren(trial(frame, reveal, answer, proceed, draft))
+      else moment.replaceChildren(trail(frame, events, choose))
+    }
     window.scrollTo(0, 0)
     moment.querySelector('h1')?.focus({ preventScroll: true })
   }

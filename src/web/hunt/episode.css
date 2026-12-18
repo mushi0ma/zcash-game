@@ -14,9 +14,9 @@
 #language button[aria-pressed=true]{border-color:var(--ember);color:var(--ember)}
 #language button:hover{background:#eed29c1c}
 #language-note{flex-basis:100%;font:14px/1.4 var(--ui);margin-top:6px}
-#page #language button{color:var(--ink)}
-#page #language button[aria-pressed=true]{border-color:var(--wine);color:var(--wine)}
-#page #language button:hover{background:#5a1e0e16}
+dialog #language button{color:var(--ink)}
+dialog #language button[aria-pressed=true]{border-color:var(--wine);color:var(--wine)}
+dialog #language button:hover{background:#5a1e0e16}
 #coverage:not(:empty){margin-top:4px;color:#eee3d2;letter-spacing:normal}
 #notice{position:fixed;top:16px;right:4vw;max-width:min(70vw,440px);pointer-events:none;color:#fff0d7;font:16px/1.4 var(--ui);text-shadow:0 1px 4px #000}
 #notice p{margin:0 0 6px;padding:10px 14px;background:#080f1aee;border-left:2px solid var(--ember)}

@@ -1,3 +1,5 @@
+import { verifyEnglishScreen } from './hunt.mjs'
+
 const saveKey = 'zcash-game-save-v2'
 // Партия 5477af9 после двух верных писем. Смена формата или набора данных требует проверки переноса.
 const checkpoint = JSON.stringify({
@@ -16,7 +18,7 @@ const routes = [
 ]
 
 export function trailChecks(requireThat) {
-  return routes.map(([id, answers, reply, ending, years, kept]) => {
+  const checks = routes.map(([id, answers, reply, ending, years, kept]) => {
     const [receive, dest, hide, key, ...tail] = answers.split(' ')
     const choices = { dest, hide, key }
     for (const choice of tail) choices[choice === 'move' || choice === 'stay' ? 'account' : 'cash'] = choice
@@ -24,6 +26,83 @@ export function trailChecks(requireThat) {
     const route = { receive, choices, reply, ending, years, kept, narrow: id === 'full', reduced: id !== 'closed' }
     return ['V8-' + id, actions, context => verifyTrail(context, requireThat, route)]
   })
+  for (const [receive, dest] of [['same', 'drop'], ['fresh', 'exchange']]) {
+    checks.push(['V8-english-' + receive, ['v2', 'EN', receive, 'Continue', 'Case file', 'RU → EN', dest, 'hide'],
+      context => verifyTurning(context, requireThat, receive, dest), { mobile: true }])
+  }
+  return checks
+}
+
+async function verifyTurning({ page, open, read }, requireThat, receive, dest) {
+  const same = receive === 'same'
+  const q = selector => page.locator(selector)
+  const click = selector => q(selector).click()
+  const save = () => page.evaluate(key => localStorage.getItem(key), saveKey)
+  const phase = name => q('body[data-phase="' + name + '"]').waitFor()
+  const english = () => verifyEnglishScreen(page, requireThat)
+  const menu = '[data-turning-menu]'
+  const third = await read('check.html?scene=hunt:target3')
+  await page.evaluate(([key, text]) => localStorage.setItem(key, text), [saveKey, checkpoint])
+  await page.setViewportSize(same ? { width: 568, height: 320 } : { width: 320, height: 568 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await open('index.html')
+  await phase('receive')
+  await click(menu)
+  await click('#language-en')
+  await english()
+  await page.keyboard.press('Escape')
+  requireThat(await q(menu).evaluate(button => document.activeElement === button), 'После смены языка потерян фокус меню.')
+  await click('[data-hint]')
+  await english()
+  requireThat(/Damir/.test(await q('.turn-trust').innerText()), 'Нет доверия Дамира в английской подсказке.')
+  await page.reload()
+  await phase('receive')
+  await english()
+  requireThat(await save() === checkpoint && await q('[data-choice]').count() === 2
+    && !await q('[data-progress],[data-time],[data-case]').count(), 'Смена языка записала ход или открыла AQYL до выбора адреса.')
+
+  await click('[data-choice=' + receive + ']')
+  await phase('hunt:target3')
+  await english()
+  const address = third.target.address
+  requireThat(await q('[data-sealed]:visible').count() === 2 && !await q('[data-choice],[data-case],[data-progress],[data-reveal]').count()
+    && await q('.known b').innerText() === address.slice(0, 6) + '…' + address.slice(-4)
+    && !(await page.content()).includes(address), 'Английская сцена изменила границу видимости третьей цели.')
+  await q('[data-next]').press('Enter')
+  await phase('dest')
+  await english()
+  const before = await save()
+  await click('[data-case]')
+  await english()
+  const file = await q('.trial-ledger').innerText()
+  requireThat(file.includes('0.008 TAZ') && file.includes('Victim’s statement') && file.includes('Exchange records')
+    && !await q('[data-reveal],[data-memo]').count(), 'В английских материалах AQYL изменились суммы, источники или доступ к ключу.')
+  await click('[data-close]')
+  await click(menu)
+  await click('#language-ru')
+  requireThat(await q('#turning-title').innerText() === 'Охота на тебя', 'Не восстановился русский заголовок AQYL.')
+  await q('#language-en').press('Enter')
+  await english()
+  const accessible = await q('.turn-panel button').evaluateAll(buttons => buttons.every(button => {
+    const rect = button.getBoundingClientRect()
+    return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+  }))
+  requireThat(accessible, 'На узком экране заголовок меню перекрыл действие после смены языка.')
+  await click('[data-resume]')
+  await page.reload()
+  await phase('dest')
+  await english()
+  requireThat(await save() === before && await q('[data-progress] meter').count() === 3
+    && await q('[data-progress=linked] meter').getAttribute('value') === (same ? '1' : '0')
+    && await q('[data-time]').innerText() === (same ? '1' : '2'), 'Просмотр дела или перевод изменил ход, оценку AQYL или число выводов.')
+  await click('[data-choice=' + dest + ']')
+  await phase('hide')
+  const moves = JSON.parse(await save()).actions.slice(3)
+  const index = same ? 0 : 1
+  requireThat(await q('html').getAttribute('lang') === 'ru' && await q('[data-destination=' + dest + ']').isVisible()
+    && JSON.stringify(moves) === JSON.stringify([['choose', index], ['continue'], ['choose', index]]),
+    'При возврате к русскому тексту изменился канал вывода или история ходов.')
+  return { receive, dest, added: moves.length, next: 'hide' }
 }
 
 async function verifyTrail({ page, open, read }, requireThat, route) {

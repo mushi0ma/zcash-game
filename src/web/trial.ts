@@ -1,14 +1,40 @@
 import type { SceneView } from '../game/engine.ts'
 import { icon, node } from './elements.ts'
 import { money } from './hunt/letter.ts'
+import { huntText } from './hunt/text.ts'
+import type { Language } from './i18n.ts'
 
 type Verdict = NonNullable<SceneView['verdict']>
 type Graph = SceneView['graph']
 type Draft = { index?: number | null }
 type Answer = (index: number | null) => void
-const people = new Map([
-  ['target1', 'Марат'], ['target2', 'Тимур'], ['player', 'Вы'], ['drop', 'Дроп'], ['accomplice', 'Дамир'],
-])
+const caseLabels = {
+  ru: {
+    people: new Map([['target1', 'Марат'], ['target2', 'Тимур'], ['player', 'Вы'], ['drop', 'Дроп'], ['accomplice', 'Дамир']]),
+    address: 'Адрес', opened: 'Раскрытая операция', sealed: 'Закрытая операция', participant: 'Участник дела',
+    mine: 'Ваш счёт', wallet: 'Счёт', unknown: 'Не установлено', title: 'Материалы дела', key: 'По ключу',
+    public: 'Открытый платёж', disputed: ' (оспорено)', link: 'Версия', none: 'Нет видимых платежей',
+  },
+  en: {
+    people: new Map([['target1', 'Marat'], ['target2', 'Timur'], ['player', 'You'], ['drop', 'Money mule'], ['accomplice', 'Damir']]),
+    address: 'Address', opened: 'Revealed transaction', sealed: 'Shielded transaction', participant: 'Person of interest',
+    mine: 'Your account', wallet: 'Account', unknown: 'Unknown', title: 'Case file', key: 'Viewing key',
+    public: 'Public payment', disputed: ' (disputed)', link: 'Hypothesis', none: 'No visible payments',
+  },
+}
+
+// У заявления нет ID источника. До выбора канала в деле AQYL встречаются два его вида.
+const claimSources = new Map([['Заявление потерпевшего', 'Victim’s statement'], ['Данные биржи', 'Exchange records']])
+
+function reasonText(reason: Graph['links'][number]['reasons'][number], language: Language) {
+  if (language === 'ru') return reason.text
+  switch (reason.rule) {
+    case 'claim': return claimSources.get(reason.text) ?? reason.text
+    case 'common-input': return huntText.en.reason
+    case 'amount-match': return 'Similar amounts entered and left the shielded pool'
+    case 'viewing-key': return 'Viewing key'
+  }
+}
 const status = { proven: 'Доказано', suspected: 'Подозрение', none: 'Не доказано' }
 const response = {
   ok: 'Возражение ослабило улику.',
@@ -22,18 +48,19 @@ function years(n: number) {
 }
 const pct = (n: number) => Math.round(n * 100) + '%'
 
-function names({ graph, addressNumbers }: SceneView) {
+function names({ graph, addressNumbers }: SceneView, language: Language = 'ru') {
+  const text = caseLabels[language]
   const labels = new Map<string, string>()
   let operation = 0
   for (const entry of graph.nodes) {
     switch (entry.kind) {
-      case 'address': labels.set(entry.id, 'Адрес ' + addressNumbers[entry.id]); break
-      case 'sealed': labels.set(entry.id, (entry.opened ? 'Раскрытая операция ' : 'Закрытая операция ') + ++operation); break
-      case 'person': labels.set(entry.id, people.get(entry.person) ?? 'Участник дела'); break
-      case 'wallet': labels.set(entry.id, entry.person === 'player' ? 'Ваш счёт' : 'Счёт'); break
+      case 'address': labels.set(entry.id, text.address + ' ' + addressNumbers[entry.id]); break
+      case 'sealed': labels.set(entry.id, (entry.opened ? text.opened : text.sealed) + ' ' + ++operation); break
+      case 'person': labels.set(entry.id, text.people.get(entry.person) ?? text.participant); break
+      case 'wallet': labels.set(entry.id, entry.person === 'player' ? text.mine : text.wallet); break
     }
   }
-  return (id: string) => labels.get(id) ?? 'Не установлено'
+  return (id: string) => labels.get(id) ?? text.unknown
 }
 
 type Name = ReturnType<typeof names>
@@ -59,28 +86,29 @@ function materials(frame: SceneView, name: Name, onReveal: (show: boolean) => vo
       box.append(memo)
     }
   }
-  box.append(ledger(frame, name))
+  box.append(ledger(frame, 'ru', name))
   return box
 }
 
-export function ledger(frame: SceneView, name = names(frame)) {
+export function ledger(frame: SceneView, language: Language = 'ru', name = names(frame, language)) {
+  const text = caseLabels[language]
   const { graph } = frame
-  const list = node('details', 'trial-ledger', node('summary', '', 'Материалы дела'))
+  const list = node('details', 'trial-ledger', node('summary', '', text.title))
   const paid = new Set<string>()
   for (const payment of graph.payments) {
     paid.add(payment.from)
     paid.add(payment.to)
     const description = name(payment.from) + ' → ' + name(payment.to)
-    const source = payment.source === 'key' ? 'По ключу' : 'Открытый платёж'
-    list.append(node('p', '', description, node('small', '', source + ' · ' + money(payment.value))))
+    const source = payment.source === 'key' ? text.key : text.public
+    list.append(node('p', '', description, node('small', '', source + ' · ' + money(payment.value, language))))
   }
   for (const link of graph.links) {
-    const reasons = link.reasons.map(r => r.text + (r.disputed ? ' (оспорено)' : '')).join(' · ')
+    const reasons = link.reasons.map(r => reasonText(r, language) + (r.disputed ? text.disputed : '')).join(' · ')
     list.append(node('p', '', name(link.a) + ' ↔ ' + name(link.b),
-      node('small', '', 'Версия · ' + pct(link.confidence) + ' · ' + reasons)))
+      node('small', '', text.link + ' · ' + pct(link.confidence) + ' · ' + reasons)))
   }
   for (const entry of graph.nodes) {
-    if (entry.kind === 'sealed' && !paid.has(entry.id)) list.append(node('p', '', name(entry.id) + ' · Нет видимых платежей'))
+    if (entry.kind === 'sealed' && !paid.has(entry.id)) list.append(node('p', '', name(entry.id) + ' · ' + text.none))
   }
   return list
 }
