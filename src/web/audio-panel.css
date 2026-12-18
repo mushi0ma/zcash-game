@@ -1,0 +1,57 @@
+#language #sound-settings {display:grid;place-items:center;color:var(--ember)}
+#language #sound-settings svg {width:22px;height:22px}
+#language #locales {display:flex;gap:4px}
+dialog #language #sound-settings {color:var(--wine)}
+#chapter-bar #language,.turning .turn-language #language {max-width:none}
+#chapter-bar #language button,.turning #language button {min-width:44px;padding-inline:6px}
+@media (max-width:365px) {
+  #chapter-bar #language,#chapter-bar #locales {gap:0}
+  #chapter-bar {column-gap:6px}
+  #chapter-bar #new-game {font-size:15px}
+}
+
+#audio-panel {
+  inset:0;
+  margin:auto;
+  padding:20px 26px 18px;
+  width:min(390px,calc(100vw - 32px));
+  max-height:calc(100dvh - 28px);
+  overflow:auto;
+  color:#f6e8cd;
+  background:radial-gradient(ellipse at top left,#1e3344,#0a121d 78%);
+  font:17px/1.4 var(--ui);
+  border:1px solid #977d59;
+  box-shadow:0 22px 90px #0009;
+  animation:none;
+}
+#audio-panel::backdrop {background:#0409149c;backdrop-filter:blur(3px)}
+#audio-panel::before,#audio-panel::after {content:none}
+#audio-panel header,#audio-panel [data-mute] {display:flex;align-items:center;justify-content:space-between}
+#audio-panel header {border-bottom:1px solid #f9d49645;padding-bottom:10px}
+#audio-panel h2 {font:23px/1.28 var(--book)}
+#audio-panel [data-audio-close] {display:grid;place-items:center;width:44px;height:44px;flex:none}
+#audio-panel [data-mute] {margin-block:6px;width:100%;min-height:48px}
+#audio-panel [data-mute] span {display:flex;gap:10px;align-items:center;color:#cad5dd}
+#audio-panel [data-mute] span::after {
+  content:"";
+  width:42px;
+  height:23px;
+  border-radius:15px;
+  background:radial-gradient(circle at 12px 50%,#f5eddd 7px,transparent 8px),#506071;
+}
+#audio-panel [data-mute][aria-checked=true] span::after {
+  background:radial-gradient(circle at 30px 50%,#182230 7px,transparent 8px),var(--ember);
+}
+#audio-panel label {display:grid;grid-template-columns:1fr auto;align-items:center;padding-top:6px}
+#audio-panel label span {font-variant-numeric:tabular-nums;color:var(--ember)}
+#audio-panel input {grid-column:1/-1;accent-color:var(--ember);width:100%;margin:0;height:40px;cursor:pointer}
+#audio-panel button:hover {color:var(--ember)}
+@media (max-height:440px) {
+  #audio-panel {padding:8px 16px}
+  #audio-panel header {padding-bottom:3px}
+  #audio-panel h2 {font-size:19px}
+  #audio-panel [data-mute] {margin:0}
+  #audio-panel label {grid-template-columns:125px 1fr 48px;gap:10px;padding:0;font-size:15px}
+  #audio-panel input {grid-column:2;grid-row:1}
+  #audio-panel label span {text-align:right}
+}
