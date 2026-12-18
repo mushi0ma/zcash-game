@@ -52,6 +52,11 @@ export function decisionLabels(decision: Decision, language: Language) {
   }
 }
 
+export function lessonLabel(decision: SceneView['lessons'][number]['decisions'][number], language: Language) {
+  const options: Readonly<Record<string, string>> = englishQuestions[decision.id].options
+  return language === 'en' ? options[decision.chosen] ?? decision.label : decision.label
+}
+
 const ru = {
   title: 'Первая охота',
   chapter: 'Пролог  /  Зал суда',
@@ -62,7 +67,6 @@ const ru = {
   start: 'Начать охоту',
   source: 'Сохранённая расшифровка · тестовая сеть',
   language: 'Язык',
-  coverage: '',
   temporary: 'Язык сбросится при перезагрузке.',
   blocked: 'Сохранение не читается. Игра идёт без записи, исходная партия сохранена.',
   unavailable: 'Не удалось сохранить партию. Не закрывайте вкладку.',
@@ -82,7 +86,6 @@ export const intro = {
     start: 'Start the hunt',
     source: 'Previously decrypted data · Zcash testnet',
     language: 'Language',
-    coverage: 'The story switches to Russian when your defense begins.',
     temporary: 'Language resets on reload.',
     blocked: 'Could not read your saved game. You can play without saving. Your original save is intact.',
     unavailable: 'Could not save your game. Keep this tab open.',

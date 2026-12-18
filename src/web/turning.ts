@@ -2,7 +2,7 @@ import type { SceneView } from '../game/engine.ts'
 import { icon, node } from './elements.ts'
 import { ledger } from './trial.ts'
 import { huntText } from './hunt/text.ts'
-import { decisionLabels, intro, type Language } from './i18n.ts'
+import { decisionLabels, type Language } from './i18n.ts'
 import { turningText } from './turning-text.ts'
 
 type Controls = {
@@ -181,7 +181,6 @@ function navigation(root: HTMLElement, scene: HTMLElement, frame: SceneView, { l
       button('art', toggle, text.hide, icon('arrow')), motion,
       button('restart', () => { close(); restart() }, common.restart, icon('arrow')))
     const footer = node('div', 'turn-language')
-    if (language === 'en' && frame.phase === 'dest') footer.append(node('p', 'note', intro.en.coverage))
     panel.append(footer)
     mountLanguage(footer)
   }

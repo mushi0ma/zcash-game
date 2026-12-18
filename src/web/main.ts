@@ -142,7 +142,7 @@ function play(game: ReturnType<typeof openGame>) {
       showWarning(intro[locale])
       feedback.textContent = error?.[locale] ?? response(events, locale)
     }
-    setSceneLanguage(frame.verdict ? 'ru' : language)
+    setSceneLanguage(language)
     feedback.hidden = !feedback.textContent
 
     if (hunt && (frame.target?.id === 'target1' || frame.target?.id === 'target2')) {
@@ -169,7 +169,6 @@ function play(game: ReturnType<typeof openGame>) {
         byId('cover-title').textContent = text.title
         byId('start-label').textContent = text.start
         byId('intro-source').textContent = text.source
-        byId('coverage').textContent = text.coverage
         byId('operations').replaceChildren(...operations.map((op, i) => {
           const item = document.createElement('span')
           item.dataset.operation = op.id
@@ -206,13 +205,27 @@ function play(game: ReturnType<typeof openGame>) {
         return scene
       }
       draw()
-    } else if (!frame.verdict) {
-      const draw = () => {
+    } else {
+      function answer(index: number | null) {
+        if (index === null) send({ type: 'dispute', id: null })
+        else if (view.disputes[index]) send({ type: 'dispute', id: view.disputes[index].id })
+      }
+      const draft: { index?: number | null } = {}
+      let revealed = false
+      function reveal(show: boolean) {
+        if (game.current().revision !== revision) return
+        revealed = show
+        draw()
+        moment.querySelector<HTMLElement>('[data-reveal]')?.focus()
+      }
+      function draw() {
         setSceneLanguage(language)
         chapter(language)
         const ledger = moment.querySelector<HTMLDetailsElement>('.trial-ledger')
         const scroll = ledger?.open ? ledger.scrollTop : null
-        const scene = trail(frame, events, choose, language)
+        const scene = frame.verdict
+          ? trial(revealed ? projectScene(view, true) : frame, reveal, answer, proceed, draft, language)
+          : trail(frame, events, choose, language)
         moment.replaceChildren(scene)
         const file = scene.querySelector<HTMLDetailsElement>('.trial-ledger')
         if (file && scroll !== null) {
@@ -222,20 +235,6 @@ function play(game: ReturnType<typeof openGame>) {
       }
       languagePicker(byId('chapter-bar'), draw)
       draw()
-    } else {
-      picker.remove()
-      chapter('ru')
-      function answer(index: number | null) {
-        if (index === null) send({ type: 'dispute', id: null })
-        else if (view.disputes[index]) send({ type: 'dispute', id: view.disputes[index].id })
-      }
-      const draft: { index?: number | null } = {}
-      function reveal(show: boolean) {
-        if (game.current().revision !== revision) return
-        moment.replaceChildren(trial(projectScene(view, show), reveal, answer, proceed, draft))
-        moment.querySelector<HTMLElement>('[data-reveal]')?.focus()
-      }
-      moment.replaceChildren(trial(frame, reveal, answer, proceed, draft))
     }
     window.scrollTo(0, 0)
     moment.querySelector('h1')?.focus({ preventScroll: true })

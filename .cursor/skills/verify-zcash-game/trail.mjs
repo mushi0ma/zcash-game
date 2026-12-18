@@ -15,16 +15,21 @@ const routes = [
   ['public', 'same exchange public full', 'silent', 'needless', 9, 0],
   ['pair-first', 'fresh exchange separate refuse now', 0, 'needless', 9, 0],
   ['pair-second', 'fresh exchange separate refuse now', 1, 'needless', 7, 0],
+  ['objection', 'same exchange together incoming now', 0, 'partial', 4, 1960000],
+  ['silence', 'same exchange together incoming now', 'silent', 'needless', 8, 0],
 ]
 
 export function trailChecks(requireThat) {
-  const checks = routes.map(([id, answers, reply, ending, years, kept]) => {
+  const checks = routes.flatMap(([id, answers, reply, ending, years, kept]) => {
     const [receive, dest, hide, key, ...tail] = answers.split(' ')
     const choices = { dest, hide, key }
     for (const choice of tail) choices[choice === 'move' || choice === 'stay' ? 'account' : 'cash'] = choice
     const actions = ['v2', receive, 'hunt:target3', ...Object.values(choices), 'defense', reply, 'court', 'end', 'Перезагрузка']
-    const route = { receive, choices, reply, ending, years, kept, narrow: id === 'full', reduced: id !== 'closed' }
-    return ['V8-' + id, actions, context => verifyTrail(context, requireThat, route)]
+    const route = { id, receive, choices, reply, ending, years, kept, narrow: id === 'full', reduced: id !== 'closed' }
+    return [
+      ['V8-' + id, actions, context => verifyTrail(context, requireThat, route)],
+      ['V8-english-court-' + id, ['EN', ...actions], context => verifyTrail(context, requireThat, route, true)],
+    ]
   })
   for (const [receive, dest] of [['same', 'drop'], ['fresh', 'exchange']]) {
     checks.push(['V8-english-' + receive, ['v2', 'EN', receive, 'Continue', 'Case file', 'RU → EN', dest, 'hide'],
@@ -182,13 +187,15 @@ async function verifyEnglishChoices({ page, open }, requireThat, { hide, key, ac
   }
   await phase('defense')
   const moves = JSON.parse(await save()).actions.length - start.actions.length
-  requireThat(await q('html').getAttribute('lang') === 'ru' && !await q('#language').isVisible()
+  await verifyEnglishScreen(page, requireThat)
+  requireThat(await q('#language').isVisible() && await q('h1:visible').innerText() === 'Defense'
+    && await q('[data-promise=' + (key === 'refuse' ? 'broken' : 'kept') + ']').isVisible()
     && await q('[data-dispute]').count() > 0 && moves === [hide, key, account, cash].filter(Boolean).length,
     'Защита открылась с потерянным или лишним решением либо неверным языком.')
   return { hide, key, account, cash, moves, next: 'defense' }
 }
 
-async function verifyTrail({ page, open, read }, requireThat, route) {
+async function verifyTrail({ page, open, read }, requireThat, route, english = false) {
   const { receive, choices, reply, ending, years, kept, narrow } = route
   const { key } = choices
   const q = selector => page.locator('#moment').locator(selector)
@@ -205,7 +212,8 @@ async function verifyTrail({ page, open, read }, requireThat, route) {
   requireThat(notes.length === 2 && third.target.address, 'Не удалось получить контрольные признаки закрытых данных.')
   const publicOnly = async () => {
     const html = await page.locator('body').evaluate(body => body.outerHTML)
-    requireThat(!html.includes('wallet:player') && !html.includes('Ваш счёт') && notes.every(p => !html.includes(p.memo)),
+    requireThat(!html.includes('wallet:player') && !html.includes('Ваш счёт') && !html.includes('Your account')
+      && !await q('[data-translation],[data-memo]').count() && notes.every(p => !html.includes(p.memo)),
       'В публичном кадре остались скрытый счёт или записка.')
   }
   await page.evaluate(([name, save]) => localStorage.setItem(name, save), [saveKey, checkpoint])
@@ -214,6 +222,11 @@ async function verifyTrail({ page, open, read }, requireThat, route) {
   await open('index.html')
   await page.locator('body[data-phase]').waitFor()
   await phase('receive')
+  if (english) {
+    await page.locator('[data-turning-menu]').click()
+    await page.locator('#language-en').click()
+    await page.keyboard.press('Escape')
+  }
   await publicOnly()
   requireThat(await save() === checkpoint && await q('[data-choice]').count() === 2
     && !await q('[data-time], [data-progress]').count(), 'Получение должно восстановиться с двумя вариантами без шкал.')
@@ -257,6 +270,18 @@ async function verifyTrail({ page, open, read }, requireThat, route) {
   await phase('defense')
   const before = await save()
   await publicOnly()
+  const switchBack = async () => {
+    const saved = await save()
+    await page.locator('#language-ru').click()
+    requireThat(await q('h1').innerText() === 'Защита', 'Не удалось перейти на русский в защите.')
+    await page.locator('#language-en').press('Enter')
+    requireThat(await q('h1').innerText() === 'Defense' && await save() === saved,
+      'Перевод защиты изменил журнал либо не обновил заголовок.')
+  }
+  if (english) {
+    await q('.trial-ledger summary').click()
+    await verifyEnglishScreen(page, requireThat)
+  }
   const reveal = q('[data-reveal]')
   if (key === 'refuse') {
     requireThat(!await reveal.count(), 'При отказе в ключе осталось раскрытие.')
@@ -267,10 +292,11 @@ async function verifyTrail({ page, open, read }, requireThat, route) {
       if (!narrow) return
       requireThat(await fifth.getAttribute('aria-pressed') === 'true' && await q('[data-plead]').isEnabled(),
         'При сравнении сброшен черновик возражения №05.')
-      requireThat((await fifth.innerText()).includes('Ваш счёт') === opened,
+      requireThat((await fifth.innerText()).includes(english ? 'Your account' : 'Ваш счёт') === opened,
         'Улика №05 должна называть счёт только при раскрытии.')
     }
     await reveal.click()
+    if (english) await switchBack()
     await verifyPick(true)
     const expected = notes.filter(p => key === 'full' || p.to === 'wallet:player').map(p => p.memo)
     const html = await page.locator('body').evaluate(body => body.outerHTML)
@@ -278,23 +304,47 @@ async function verifyTrail({ page, open, read }, requireThat, route) {
     requireThat(actual.length === expected.length && expected.every(memo => actual.includes(memo))
       && notes.every(p => expected.includes(p.memo) || !html.includes(p.memo)) && await save() === before,
     'Сравнение изменило партию или показало неверные записки.')
+    if (english) {
+      const translations = await q('blockquote [data-memo][lang=ru] + [data-translation]:visible').allInnerTexts()
+      requireThat(await q('.trial-ledger[open]').isVisible() && translations.length === expected.length
+        && translations.every(line => /Translation · [A-Z]/.test(line)), 'Закрыто дело или пропал перевод записки.')
+      await verifyEnglishScreen(page, requireThat, expected)
+    }
     await reveal.click()
     await verifyPick(false)
     requireThat(await reveal.evaluate(el => el === document.activeElement), 'После скрытия потерян фокус.')
     await publicOnly()
   }
-  if (reply !== 'silent') {
-    const first = await q('[data-dispute="0"] small').innerText()
-    const second = await q('[data-dispute="1"] small').innerText()
-    requireThat(first && second && first !== second, 'Улики с одинаковым текстом должны различаться парами узлов.')
+  if (route.id.startsWith('pair-')) {
+    const [first, second] = await q('[data-dispute] > span:last-child').evaluateAll(items =>
+      items.map(item => ({ label: item.firstChild.textContent, pair: item.querySelector('small')?.innerText })))
+    requireThat(first.label && first.label === second.label && first.pair && second.pair && first.pair !== second.pair,
+      'Улики с одинаковым текстом должны различаться парами узлов.')
   }
-  await q('[data-dispute="' + reply + '"]').click()
+  const selected = q('[data-dispute="' + reply + '"]')
+  await selected.click()
+  if (english) {
+    await switchBack()
+    await publicOnly()
+    await verifyEnglishScreen(page, requireThat)
+    requireThat(await selected.getAttribute('aria-pressed') === 'true' && await q('[data-plead]').isEnabled(),
+      'Смена языка сбросила выбранный ответ.')
+  }
   await phase('defense')
   requireThat(await save() === before, 'Выбор возражения или просмотр записали ход без подтверждения.')
   await q('[data-plead]').click()
   const verdict = async name => {
     await phase(name)
     await publicOnly()
+    if (english) {
+      await verifyEnglishScreen(page, requireThat)
+      requireThat(await q('h1').innerText() === 'Verdict' && await q('[data-ending]').count() === Number(name === 'end'),
+        'Английский приговор не показан или финал открыт раньше срока.')
+      if (name === 'end' && receive === 'same' && key === 'incoming') {
+        requireThat((await q('.trial-paper').innerText()).includes('without an objection would have been 8 years'),
+          'В разборе должна быть база без возражения для обоих приговоров, 4 и 8 лет.')
+      }
+    }
     requireThat(Number.parseInt(await q('[data-years]').innerText(), 10) === years
       && Math.round(Number.parseFloat((await q('[data-kept]').innerText()).replace(',', '.')) * 1e8) === kept
       && await q('[data-years]').isVisible() && await q('[data-kept]').isVisible(),
