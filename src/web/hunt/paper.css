@@ -197,3 +197,9 @@ dialog:is([data-mode=payment],[data-mode=result]) #page{flex:1;display:flex;flex
  .summary .field span{font-size:15px}
  .summary:not([hidden])+.letters{margin:4px 0 0}
 }
+
+.routes{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;border-block:1px solid #70553866;margin:0 0 14px}
+.routes .minor{margin:0;text-align:left;font-size:16px}
+.routes [data-guide]{font-weight:600;color:var(--wine)}
+[data-mode=guide] #page,[data-mode=delegate] #page{line-height:1.5}
+@media(max-width:500px){.routes .minor{width:100%;justify-content:space-between}}

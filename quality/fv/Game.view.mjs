@@ -22,8 +22,8 @@ export const colors = { Игрок: 'blue', Следствие: 'teal', Суд: 
 
 const labels = {
   prologue: 'начать',
-  'hunt:target1': 'успех или третья ошибка',
-  'hunt:target2': 'успех или третья ошибка',
+  'hunt:target1': 'письмо, образец или третья ошибка',
+  'hunt:target2': 'письмо, образец или третья ошибка',
   receive: 'тот же или новый',
   'hunt:target3': 'продолжить',
   dest: 'дроп или биржа',
@@ -41,4 +41,4 @@ const keyLabels = {
 }
 
 export const step = (action, from, to) =>
-  from.phase === 'key' ? keyLabels[to.phase] : labels[from.phase] ?? action
+  action === 'Delegate' ? 'поручить Дамиру' : from.phase === 'key' ? keyLabels[to.phase] : labels[from.phase] ?? action

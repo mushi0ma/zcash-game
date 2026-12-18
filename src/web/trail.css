@@ -83,7 +83,7 @@ body:is([data-phase=defense],[data-phase=court],[data-phase=end]) #after {
 body[data-phase=key] .trail-title {font-size:clamp(22px,2.1vw,39px);line-height:1.5}
 .trail-line {max-width:34em;margin-top:1em;font-size:clamp(17px,1.36vw,23px);line-height:1.6}
 .trail-options {margin-top:clamp(26px,4.5vh,55px);max-width:39rem}
-.trail-pick,.trail-next {
+.trail-pick {
   font:400 clamp(18px,1.45vw,26px)/1.35 var(--book);
   display:flex;
   align-items:center;
@@ -114,30 +114,11 @@ body[data-phase=key] .trail-title {font-size:clamp(22px,2.1vw,39px);line-height:
   margin-top:5px;
   display:block;
 }
-.trail-pick svg,.trail-next svg {width:38px;height:21px}
+.trail-pick svg {width:38px;height:21px}
 .trail-pick svg {margin-left:auto;opacity:.6}
 .trail-pick:is(:hover,:focus-visible) {background:linear-gradient(90deg,#8c4e207a,transparent);color:white}
 .trail-pick:is(:hover,:focus-visible)::before {box-shadow:0 0 13px #e9a657a6;background:var(--ember)}
 .trail-pick:is(:hover,:focus-visible) svg {opacity:1}
-.trail-next {margin-top:20px;padding-left:0}
-.trail-next:hover {color:white}
-.known-address {margin-top:1.4em;font:17px/1.5 var(--ui);color:#e9ddc9}
-.sealed-pair {display:flex;gap:clamp(30px,6vw,80px);margin:clamp(22px,4vh,40px) 0}
-.sealed-pair p {font:16px/1.4 var(--ui);max-width:12em;text-align:center;text-wrap:balance}
-.sealed-mark {
-  display:grid;
-  place-content:center;
-  margin:0 auto 12px;
-  font-size:21px;
-  letter-spacing:.1em;
-  color:var(--ember);
-  width:84px;
-  aspect-ratio:1;
-  border-radius:100%;
-  background:#121d29cf;
-  border:1px solid #efc58188;
-  box-shadow:inset 0 0 0 6px #0d121ccc,inset 0 0 0 7px #e2bb8059;
-}
 .aqyl {
   padding:18px 0;
   align-self:center;
@@ -170,7 +151,6 @@ body[data-phase=key] .trail-title {font-size:clamp(22px,2.1vw,39px);line-height:
   .trail-pick small {font-size:15px}
   .aqyl {border-top:1px solid #acddff63}
   .aqyl .trial-ledger[open] {max-height:none}
-  .sealed-pair p {font-size:14px}
 }
 @media (max-width:380px),(max-height:490px) {
   .trail {padding-block:22px 32px}
@@ -179,6 +159,29 @@ body[data-phase=key] .trail-title {font-size:clamp(22px,2.1vw,39px);line-height:
   .trail-pick {font-size:17px}
   .trail-pick svg {display:none}
   .trail-options {margin-top:20px}
-  .sealed-mark {width:60px;font-size:16px}
   .trail-line {font-size:16px}
+}
+
+#after.turning-active #notice {
+  position:absolute;
+  z-index:3;
+  margin:0;
+  top:12px;
+  right:3vw;
+  max-width:min(44vw,28rem);
+}
+@media (max-width:960px), (max-height:545px) {
+  #after.turning-active #notice {
+    top:6px;
+    max-width:min(53vw, calc(95vw - 218px));
+    font-size:14px;
+    line-height:1.25;
+  }
+  #after.turning-active #notice p {padding:4px 8px;margin:0 0 3px}
+}
+@media (aspect-ratio < 6/5) and (max-width:700px) {
+  #after.turning-active #notice {top:calc(2.2dvh + 52px);max-width:94vw}
+}
+@media (aspect-ratio < 6/5) and (max-height:500px) {
+  #after.turning-active #notice {top:49px}
 }

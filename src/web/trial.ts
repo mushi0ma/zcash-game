@@ -160,6 +160,12 @@ export function trial(frame: SceneView, onReveal: (show: boolean) => void, onAns
   title.tabIndex = -1
   const record = node('div', 'trial-main', title)
   const scene = node('article', 'trial', record)
+  if (frame.delegated.length) {
+    const victims = frame.delegated.map(v => v === 'target1' ? 'Марат' : 'Тимур')
+    const handoff = node('p', 'trial-trust', 'Дела Дамира · ' + victims.join(', ') + '. Его участие усилило показания против вас.')
+    handoff.dataset.delegated = ''
+    record.append(handoff)
+  }
   const name = names(frame.graph)
   if (deciding) {
     record.append(node('p', 'trial-lead', 'Обвинение просит ' + years(verdict.years) + '.'),

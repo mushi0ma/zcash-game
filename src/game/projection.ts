@@ -60,7 +60,7 @@ export function projectScene(view: View, reveal = false) {
   }))
   const mode: 'public' | 'revealed' = opened ? 'revealed' : 'public'
   return structuredClone({
-    phase: view.phase, observer: view.observer, preview: view.preview,
+    phase: view.phase, delegated: view.delegated, observer: view.observer, preview: view.preview,
     mode, canReveal: Boolean(view.revealed), graph,
     target: view.target, decision: view.decision, account: view.account,
     hunt: view.hunt && { ...view.hunt, labels: huntLabels(view.hunt) },

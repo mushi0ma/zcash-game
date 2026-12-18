@@ -1,6 +1,8 @@
-import { projectScene, type Action, type AttackResult, type GameEvent } from '../game/engine.ts'
+import { projectScene, type Action, type GameEvent } from '../game/engine.ts'
 import { loadData } from './data.ts'
 import { openGame } from './game-save.ts'
+import { turning } from './turning.ts'
+import { messages } from './hunt/letter.ts'
 import { trial } from './trial.ts'
 import { trail, chapterName } from './trail.ts'
 import { setupAmbience } from './hunt/ambience.ts'
@@ -14,19 +16,13 @@ const moment = byId('moment')
 const notice = byId('notice')
 const feedback = byId('feedback')
 const warning = byId('save-status')
-const messages: Record<AttackResult, string> = {
-  ok: 'Письмо принято.',
-  own: 'Получатель узнал собственный адрес.',
-  stranger: 'Получатель платил на этот адрес только один раз.',
-  amount: 'Сумма отличается от обычной.',
-  day: 'В этот день счёта не ждали.',
-}
-
 function response(events: GameEvent[]) {
+  if (events.some(e => e.type === 'delegate')) return 'Дамир берёт дело на себя. Его показания в суде станут весомее.'
   const letter = events.find(e => e.type === 'attack')
   if (!letter) return ''
   const last = events.some(e => e.type === 'out-of-tries')
-  return messages[letter.result] + (last ? ' Попытки закончились.' : '')
+  if (last) return messages[letter.result] + ' Попытки закончились. Дело завершено, ошибки остались в переписке.'
+  return messages[letter.result] + (letter.result === 'ok' ? '' : ' Откройте «Как продолжить» в журнале.')
 }
 
 function play(game: ReturnType<typeof openGame>) {
@@ -84,6 +80,9 @@ function play(game: ReturnType<typeof openGame>) {
 
     if (!pair) closeBook()
     document.body.dataset.phase = frame.phase
+    const turn = frame.phase === 'receive' || frame.phase === 'hunt:target3' || frame.phase === 'dest'
+    after.classList.toggle('turning-active', turn)
+    byId('chapter-bar').hidden = turn
     stage.hidden = !hunt
     cover.hidden = !frame.preview
     after.hidden = Boolean(hunt || frame.preview)
@@ -130,9 +129,10 @@ function play(game: ReturnType<typeof openGame>) {
       moment.replaceChildren(trial(projectScene(view, show), reveal, answer, proceed, draft))
       moment.querySelector<HTMLElement>('[data-reveal]')?.focus()
     }
-    moment.replaceChildren(frame.verdict
-      ? trial(frame, reveal, answer, proceed, draft)
-      : trail(frame, events, option => send({ type: 'choose', option }), proceed))
+    const choose = (option: string) => send({ type: 'choose', option })
+    if (turn) moment.replaceChildren(turning(frame, choose, proceed, () => confirmRestart(reset)))
+    else if (frame.verdict) moment.replaceChildren(trial(frame, reveal, answer, proceed, draft))
+    else moment.replaceChildren(trail(frame, events, choose))
     window.scrollTo(0, 0)
     moment.querySelector('h1')?.focus({ preventScroll: true })
   }

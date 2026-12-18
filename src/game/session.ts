@@ -15,7 +15,7 @@ export function addresses(hunt: NonNullable<View['hunt']>) {
 
 function encode(action: Action, v: View): Move {
   switch (action.type) {
-    case 'continue': return ['continue']
+    case 'delegate': case 'pattern': case 'continue': return [action.type]
     case 'open': return ['open', addresses(v.hunt!).indexOf(action.address)]
     case 'link': {
       const seen = addresses(v.hunt!)
@@ -37,6 +37,7 @@ function decode(move: unknown, { hunt, decision, disputes }: View): Action | nul
   if (type === 'choose' && move.length === 2 && decision?.options[i]) return { type, option: decision.options[i].id }
   if (type === 'dispute' && move.length === 2 && (i === 0 || disputes[i - 1])) return { type, id: i === 0 ? null : disputes[i - 1].id }
   if (!hunt) return null
+  if ((type === 'pattern' || type === 'delegate') && move.length === 1) return { type }
   const seen = addresses(hunt)
   if (type === 'open' && move.length === 2 && seen[i]) return { type, address: seen[i] }
   if (type === 'link' && move.length === 3 && seen[i] && seen[j]) return { type, a: seen[i], b: seen[j] }

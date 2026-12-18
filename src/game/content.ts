@@ -82,6 +82,8 @@ export const EVIDENCE = {
   /** Показания сообщника о первом адресе: рассерженный сообщник рассказывает подробнее. */
   accomplice: 0.5,
   accompliceAngry: 0.75,
+  /** Каждое поручение усиливает показания непосредственного участника. */
+  perDelegation: 0.1,
   angryBelow: 40,
   exchange: 0.95,
   dropIdentity: 0.9,

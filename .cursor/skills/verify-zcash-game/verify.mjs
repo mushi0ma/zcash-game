@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { debugActions, verifyAutosave, verifyDebug, verifyDebugRelease, verifyDebugRetry, withDevServer } from './debug.mjs'
 import { verifyHunt, verifyHuntBlocked } from './hunt.mjs'
+import { choiceChecks } from './choices.mjs'
 import { trailChecks } from './trail.mjs'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
@@ -117,7 +118,9 @@ async function withPage(browser, url, drive, { allowLocalWebSocket = false } = {
 }
 
 const trail = trailChecks(requireThat)
+const choices = choiceChecks(requireThat)
 const webChecks = [
+  ...choices,
   ...trail,
   ['V7-hunt', ['index.html', 'Марат', 'Неверная дата', 'Перезагрузка', 'Повтор', 'Верное письмо', 'Тимур', 'T5',
     'Сопоставить входы', 'Перезагрузка', 'Проверить A4 и A2', 'Открыть A4', 'Повторить проверку', 'Верное письмо', 'Перезагрузка'],
@@ -341,13 +344,13 @@ async function checkEnding({ id, options, years, ending }) {
 }
 
 const args = process.argv.slice(2)
-if (args.length > 1 || args.length === 1 && !['--doctor', '--trail'].includes(args[0])) {
-  console.error('Использование: pnpm verify [--doctor | --trail]')
+if (args.length > 1 || args.length === 1 && !['--doctor', '--trail', '--choices'].includes(args[0])) {
+  console.error('Использование: pnpm verify [--doctor | --trail | --choices]')
   process.exit(2)
 }
 const doctorOnly = args[0] === '--doctor'
-const trailOnly = args[0] === '--trail'
-const report = { mode: doctorOnly ? 'doctor' : trailOnly ? 'trail' : 'smoke', checks: [] }
+const subset = args[0] === '--trail' ? trail : args[0] === '--choices' ? choices : null
+const report = { mode: args[0]?.slice(2) ?? 'smoke', checks: [] }
 const outDir = join(root, '.quality', 'verify')
 await mkdir(outDir, { recursive: true })
 const runDir = await mkdtemp(join(outDir, 'run-'))
@@ -398,8 +401,8 @@ try {
     requireThat(styled, 'Редактор звуков не загрузил внешние стили. Проверьте путь и тип text/css.')
     return { live: false, same: null, notes: result.notes, routes: result.runs, prologueReady: true, artwork, soundEditorReady: true, servedSha256: host.fingerprint() }
   }))
-  if (trailOnly) {
-    for (const [id, actions, run] of trail) {
+  if (subset) {
+    for (const [id, actions, run] of subset) {
       if (ready) await record(id, actions, () => withPage(browser, host.url, run))
       else report.checks.push({ id, actions, status: 'blocked', reason: 'Сборка не прошла диагностику.' })
     }

@@ -1,12 +1,13 @@
 import type { Action, BoardTx, SceneView } from '../../game/engine.ts'
 import { icon, node } from '../elements.ts'
+import { leadFor } from './lead.ts'
 import { date, letter, money } from './letter.ts'
 
 const names = {
   marat: { name: 'Марат', job: 'Владелец мебельного цеха', intel: 'Один открытый адрес.',
-    task: 'Изучите платежи, найдите нужную информацию и проверните обман.' },
+    task: 'Найдите три платежа на одну сумму одному получателю. По ним можно отправить письмо.' },
   timur: { name: 'Тимур', job: 'Продавец электроники', intel: 'Несколько открытых адресов.',
-    task: 'Разберитесь, какие адреса принадлежат Тимуру, а какие — другим людям.' },
+    task: 'У Тимура несколько кошельков. Найдите платёж с двумя входами и сопоставьте их.' },
 }
 
 const dialog = document.querySelector('dialog')!
@@ -36,7 +37,8 @@ export function closeBook() {
   if (!dialog.open) return
   dialog.close()
   page.replaceChildren()
-  const target = document.getElementById('stage')!.hidden ? document.getElementById('new-game')! :
+  const target = document.getElementById('stage')!.hidden ?
+    document.querySelector<HTMLElement>('#moment [data-turning-menu]') ?? document.getElementById('new-game')! :
     origin?.isConnected && !origin.hidden ? origin : investigate
   target.focus({ preventScroll: true })
   origin = null
@@ -129,11 +131,56 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
   document.getElementById('portrait-timur')!.hidden = first
   document.getElementById('hero')!.textContent = person.name
   document.getElementById('job')!.textContent = person.job
-  document.getElementById('task')!.textContent = person.task
+  const lead = leadFor(hunt)
+  const task = document.getElementById('task')!
+  task.textContent = person.task
+  if (!first && lead?.type === 'pattern') task.textContent = 'Получатель установлен. В журнале можно проверить образец и отправить письмо.'
+  else if (lead?.type === 'open') task.textContent = 'Откройте операции ' + label(lead.address) + '. За общим входом может скрываться ещё один кошелёк.'
+  else if (lead?.type === 'link' && hunt.linked.length) task.textContent = 'Нашёлся ещё один общий вход. Сопоставьте адреса в платеже ' + transactions[lead.payment.txid] + '.'
   menuButton.onclick = () => menu(reset)
   investigate.onclick = journal
   finding.hidden = !hunt.linked.length
   finding.onclick = () => showPair(...hunt.linked[hunt.linked.length - 1])
+
+  function guideButton() {
+    return option('guide', 'Как продолжить', guide)
+  }
+
+  function guide() {
+    sheet('guide', person.name, 'Как продолжить', journal)
+    if (lead?.type === 'pattern') {
+      const { as, amount, txids } = lead.pattern
+      const matches = txids.map(id => transactions[id]).join(', ')
+      page.append(node('p', 'lead', 'Сверьте ' + matches + '. Каждый раз на ' + label(as) + ' ушло ' + money(amount) + '.'),
+        node('p', '', 'Это повторяющийся платёж. Из интервалов нельзя узнать дату следующего счёта. Отправку можно назначить на день его выставления.'),
+        button('lead', 'primary', () => {
+          sheet('pattern', person.name, 'Письмо по образцу', journal)
+          page.append(row('Платежи', matches), row('От чьего имени', label(as)), row('Сумма', money(amount)),
+            row('Отправка', 'В день счёта'), node('p', 'note', 'Письмо останется в материалах дела.'),
+            button('pattern', 'primary', () => send({ type: 'pattern' }), 'Отправить по образцу', icon('mail')))
+        }, 'Проверить письмо', icon('arrow')))
+    } else if (lead?.type === 'link') {
+      const tx = lead.payment
+      page.append(node('p', 'lead', 'В платеже ' + transactions[tx.txid] + ' деньги списаны сразу с ' + tx.from.map(label).join(' и ') + '.'),
+        node('p', '', 'Сопоставьте входы. Если адреса принадлежат одному человеку, перевод между ними легко принять за оплату чужого счёта.'),
+        button('lead', 'primary', () => payment(tx), 'Проверить платёж ' + transactions[tx.txid], icon('arrow')))
+    } else if (lead?.type === 'open') {
+      const a = label(lead.address)
+      page.append(node('p', 'lead', 'Адрес ' + a + ' участвовал в общей трате. Вы ещё не смотрели его операции.'),
+        node('p', '', 'Откройте историю этого кошелька и проверьте другие общие входы.'),
+        button('lead', 'primary', () => address(lead.address), 'Перейти к ' + a, icon('arrow')))
+    } else page.append(node('p', 'lead', 'В открытых платежах пока нет однозначного образца. Можно составить письмо вручную или передать дело.'))
+    page.append(option('delegate', 'Передать дело Дамиру', delegate))
+  }
+
+  function delegate() {
+    sheet('delegate', person.name, 'Поручить Дамиру?', journal)
+    page.append(node('p', 'lead', 'Дамир сам добьётся перевода. Вы перейдёте к следующему решению без нового письма.'),
+      node('p', '', hunt.tried.length ? 'Ваши прежние письма останутся у следствия.' : 'В этом эпизоде у следствия не будет вашей переписки.'),
+      node('p', 'note', 'Дамир станет непосредственным участником. Вес его показаний против вас вырастет на ' +
+        Math.round(hunt.delegationWeight * 100) + ' п. п. Это может повлиять на срок.'),
+      button('handoff', 'primary', () => send({ type: 'delegate' }), 'Поручить Дамиру', icon('arrow')))
+  }
 
   function journal() {
     document.getElementById('feedback')!.hidden = true
@@ -148,7 +195,7 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
       receipt.setAttribute('aria-label', [serial, longDay(t), flow, money(out.value)].join(', '))
       receipts.append(receipt)
     }
-    page.append(receipts)
+    page.append(node('div', 'routes', guideButton(), option('delegate', 'Передать дело Дамиру', delegate)), receipts)
     for (const [a, b] of hunt.linked) {
       const link = evidence(a, b)
       if (link) page.append(button('fact', 'discovery', () => showPair(a, b), icon('link'),
@@ -161,6 +208,7 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
       button('letter', '', () => {
         sheet('letter', person.name, 'Письмо', journal)
         letter(page, hunt, pitch => send({ type: 'attack', ...pitch }))
+        page.append(guideButton())
       }, icon('mail'), 'Составить письмо')))
   }
 
@@ -234,7 +282,7 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
         node('p', '', link.reasons.map(r => r.text).join('. ') + '.'),
         node('p', 'weight', 'Вес версии об общем владельце ', node('strong', '', Math.round(link.confidence * 100) + ' %')))
       proof.setAttribute('role', 'status')
-      page.append(proof, button('return', 'primary', closeBook, 'Вернуться к сцене', icon('arrow')))
+      page.append(proof, guideButton(), button('return', 'primary', closeBook, 'Вернуться к сцене', icon('arrow')))
     } else {
       page.append(node('p', 'note', 'Сумма указана для выхода операции.'))
       if (tx.from.length === 2) page.append(button('confirm', 'primary',
@@ -274,7 +322,7 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
       return { el, a }
     })
     update()
-    page.append(node('p', 'lead', 'Выберите два адреса для проверки общего входа.'), picks, output, check)
+    page.append(node('p', 'lead', 'Выберите два адреса для проверки общего входа.'), picks, output, check, guideButton())
   }
 
   if (result?.proven) {

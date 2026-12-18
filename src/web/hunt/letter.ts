@@ -1,4 +1,12 @@
-import type { Pitch, SceneView } from '../../game/engine.ts'
+import type { AttackResult, Pitch, SceneView } from '../../game/engine.ts'
+
+export const messages: Record<AttackResult, string> = {
+  ok: 'Письмо принято.',
+  own: 'Получатель узнал собственный адрес.',
+  stranger: 'Получатель платил на этот адрес только один раз.',
+  amount: 'Сумма отличается от обычной.',
+  day: 'В этот день счёта не ждали.',
+}
 
 export function money(value: number): string {
   return (value / 1e8).toLocaleString('ru-RU', { maximumFractionDigits: 8 }) + ' TAZ'
@@ -15,7 +23,7 @@ export function letter(page: HTMLElement, hunt: NonNullable<SceneView['hunt']>, 
   const tries = document.createElement('b')
   tries.id = 'tries'
   tries.textContent = 'Попытки · ' + hunt.triesLeft
-  note.append(tries, 'Предпросмотр не расходует попытку.')
+  note.append(tries, 'Точного дня в истории нет. По образцу можно отправить без выбора даты.')
 
   const form = document.createElement('form')
   form.autocomplete = 'off'
@@ -44,7 +52,7 @@ export function letter(page: HTMLElement, hunt: NonNullable<SceneView['hunt']>, 
     history.append('Уже отправлено')
     for (const pitch of hunt.tried) {
       const row = document.createElement('p')
-      row.textContent = [addresses[pitch.as], money(pitch.amount), date(pitch.day)].join(' · ')
+      row.textContent = [addresses[pitch.as], money(pitch.amount), date(pitch.day)].join(' · ') + ' — ' + messages[pitch.reason]
       history.append(row)
     }
     page.append(history)

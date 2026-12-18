@@ -192,6 +192,9 @@ function actions(v: SceneView, revision: number, disputeId: (index: number) => s
       button('attack', 'Отправить письмо · осталось ' + hunt.triesLeft, () => send({
         type: 'attack', as: hunt.payees[who.selectedIndex].address, amount: hunt.amounts[sum.selectedIndex], day: hunt.days[day.selectedIndex],
       })))
+    if (hunt.pattern) panel.append(button('pattern', 'Отправить по образцу · ' + name(hunt.pattern.as) + ' · ' + amount(hunt.pattern.amount),
+      () => send({ type: 'pattern' })))
+    panel.append(button('delegate', 'Передать дело Дамиру', () => send({ type: 'delegate' })))
     for (const miss of hunt.tried) panel.append(el('small', 'Уже отправлено · ' + [name(miss.as), amount(miss.amount), miss.day].join(' · ')))
     panel.append(el('details', el('summary', 'Открытые операции · ' + hunt.txs.length), ...hunt.txs.map(t =>
       el('p', transactions[t.txid] + ' · ' + new Date(t.at * 1000).toISOString().slice(0, 10) + ' · ' + t.from.map(name).join(' + ') + ' → ' +
@@ -247,6 +250,7 @@ function describe(e: GameEvent): string {
   switch (e.type) {
     case 'open': return 'Открыт адрес на доске'
     case 'phase': return 'Фаза → ' + e.phase
+    case 'delegate': return 'Передано сообщнику · ' + e.target
     case 'attack': return 'Письмо · ' + e.target + ' · ' + e.result
     case 'link': return e.proven ? 'Общий вход подтверждён' : 'В открытых операциях общего входа пока нет'
     case 'out-of-tries': return 'Попытки исчерпаны · ' + e.target

@@ -27,6 +27,11 @@ VisibleOnly == /\ target = 1 => opened \subseteq 1..3
                /\ 5 \in opened => (2 \in opened \/ 4 \in opened)
 ProvenOnly == /\ target = 1 => linked = {}
               /\ 24 \in linked => (2 \in opened \/ 4 \in opened)
+\* Каждый недостающий факт можно получить без письма. Unproven расстояние не уменьшает.
+\* A2 открывает вторую пару. Чтобы увидеть третий повтор, нужен A3 или A4.
+Enough == Second /\ opened \cap {3, 4} # {}
+Remaining == IF target = 1 THEN 0 ELSE 2 - Cardinality(linked) + (IF Enough THEN 0 ELSE 1)
+PatternReachable == Remaining = 0 \/ ENABLED ((Open \/ Link) /\ Remaining' < Remaining)
 Monotone == [][target' = target /\ opened \subseteq opened' /\ linked \subseteq linked']_vars
 OneFact == [][Cardinality(opened' \ opened) + Cardinality(linked' \ linked) = 1]_vars
 =============================================================================
