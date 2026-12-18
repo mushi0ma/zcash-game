@@ -5,10 +5,15 @@
 #cover-title{font:400 clamp(48px,7.2vw,110px)/1.12 var(--hand);margin:20px 0 32px;color:var(--ember);outline:none}
 #operations{display:flex;justify-content:center;flex-wrap:wrap;gap:16px 34px}
 #operations span{padding:12px 0;border-block:1px solid #e7cc9b88;font:17px/1.4 var(--book)}
-#cover button{display:inline-flex;align-items:center;gap:24px;color:#ffe4b5;margin:36px auto 26px;padding:13px 22px;font:500 19px/1.4 var(--book);border:1px solid #ddb274a6;background:#0c1423bf}
-#cover button:hover{color:white;background:#362715da}
-#cover button svg{width:34px}
+#continue{display:inline-flex;align-items:center;gap:24px;color:#ffe4b5;margin:36px auto 26px;padding:13px 22px;font:500 19px/1.4 var(--book);border:1px solid #ddb274a6;background:#0c1423bf}
+#continue:hover{color:white;background:#362715da}
+#continue svg{width:34px}
 .source{font-size:13px;letter-spacing:.02em}
+#language{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 6px;margin-top:14px}
+#language button{display:block;min-width:46px;min-height:44px;margin:0;padding:0 10px;font:500 14px/1 var(--ui);letter-spacing:.08em;color:#efe6d9;background:transparent;border:0;border-bottom:2px solid transparent}
+#language button[aria-pressed=true]{border-color:var(--ember);color:var(--ember)}
+#language button:hover{background:#eed29c1c}
+#language-note{flex-basis:100%;font:14px/1.4 var(--ui);margin-top:6px}
 #notice{position:fixed;top:16px;right:4vw;max-width:min(70vw,440px);pointer-events:none;color:#fff0d7;font:16px/1.4 var(--ui);text-shadow:0 1px 4px #000}
 #notice p{margin:0 0 6px;padding:10px 14px;background:#080f1aee;border-left:2px solid var(--ember)}
 body.clean #notice,body:has(dialog[open]) #notice{display:none}
@@ -19,10 +24,21 @@ body.clean #notice,body:has(dialog[open]) #notice{display:none}
   #notice{font-size:14px;top:9px}
   #notice p{padding:6px 9px}
   #cover-title{margin:12px 0 17px}
-  #cover button{margin:22px 0 17px}
+  #continue{margin:22px 0 17px}
   #operations{gap:8px 20px}
   #operations span{padding:7px 0;font-size:15px}
   #cover:has(~ #notice p:not([hidden])){padding-top:112px}
+}
+
+@media (max-width:420px){
+  #cover-title{font-size:11vw}
+  #continue{font-size:16px;gap:12px;padding-inline:14px}
+}
+@media (max-height:400px){
+  #cover{padding-block:10px}
+  #cover-title{margin:6px 0 10px}
+  #continue{margin:15px 0 12px}
+  #language{margin-top:6px}
 }
 
 body:has(#stage:not([hidden])) #notice {

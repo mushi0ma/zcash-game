@@ -1,5 +1,6 @@
 import { projectScene, type Action, type GameEvent } from '../game/engine.ts'
 import { loadData } from './data.ts'
+import { intro, readLanguage, saveLanguage, type Language } from './i18n.ts'
 import { openGame } from './game-save.ts'
 import { turning } from './turning.ts'
 import { messages } from './hunt/letter.ts'
@@ -16,6 +17,33 @@ const moment = byId('moment')
 const notice = byId('notice')
 const feedback = byId('feedback')
 const warning = byId('save-status')
+const picker = byId('language')
+let language = readLanguage()
+
+function showIntro(container: HTMLElement, draw: (text: typeof intro.ru) => void) {
+  container.append(picker)
+  const ru = byId('language-ru')
+  const en = byId('language-en')
+  const note = byId('language-note')
+  function refresh() {
+    const text = intro[language]
+    document.documentElement.lang = language
+    document.title = text.title
+    picker.setAttribute('aria-label', text.language)
+    ru.setAttribute('aria-pressed', String(language === 'ru'))
+    en.setAttribute('aria-pressed', String(language === 'en'))
+    note.textContent = note.hidden ? '' : text.temporary
+    draw(text)
+  }
+  function choose(next: Language) {
+    language = next
+    note.hidden = saveLanguage(language)
+    refresh()
+  }
+  ru.onclick = () => choose('ru')
+  en.onclick = () => choose('en')
+  refresh()
+}
 
 function response(events: GameEvent[]) {
   if (events.some(e => e.type === 'pact' && e.status === 'pending')) return 'Дамир взял дело. Вы обещали показать поступления.'
@@ -95,9 +123,14 @@ function play(game: ReturnType<typeof openGame>) {
     moment.replaceChildren()
     if (after.hidden) after.after(notice)
     else moment.before(notice)
-    warning.textContent = status === 'blocked' ? 'Сохранение не читается. Игра идёт без записи, исходная партия сохранена.' :
-      status === 'unavailable' ? 'Не удалось сохранить партию. Не закрывайте вкладку.' : ''
-    warning.hidden = !warning.textContent
+    function showWarning(text: typeof intro.ru) {
+      warning.textContent = status === 'blocked' || status === 'unavailable' ? text[status] : ''
+      warning.hidden = !warning.textContent
+    }
+    if (!frame.preview) {
+      document.documentElement.lang = 'ru'
+      showWarning(intro.ru)
+    }
     feedback.textContent = message
     feedback.hidden = !message
 
@@ -108,15 +141,20 @@ function play(game: ReturnType<typeof openGame>) {
     }
 
     if (frame.preview) {
-      document.title = 'Первая охота'
-      byId('chapter').textContent = 'Пролог  /  Зал суда'
-      byId('cover-title').textContent = 'Первая охота'
-      byId('operations').replaceChildren(...frame.preview.operations.map((op, i) => {
-        const item = document.createElement('span')
-        item.dataset.operation = op.id
-        item.textContent = 'Операция 0' + (i + 1) + ' · Закрыто'
-        return item
-      }))
+      const { operations } = frame.preview
+      showIntro(byId('intro-card'), text => {
+        showWarning(text)
+        byId('chapter').textContent = text.chapter
+        byId('cover-title').textContent = text.title
+        byId('start-label').textContent = text.start
+        byId('intro-source').textContent = text.source
+        byId('operations').replaceChildren(...operations.map((op, i) => {
+          const item = document.createElement('span')
+          item.dataset.operation = op.id
+          item.textContent = text.operation(String(i + 1).padStart(2, '0'))
+          return item
+        }))
+      })
       byId('continue').onclick = () => send({ type: 'continue' })
       if (revision) byId('continue').focus({ preventScroll: true })
       return
@@ -147,17 +185,23 @@ function play(game: ReturnType<typeof openGame>) {
   setupAmbience()
 }
 
+function showLoading(failed: boolean) {
+  byId('retry').hidden = !failed
+  showIntro(byId('loading'), text => {
+    byId('load-message').textContent = failed ? text.failed : text.loading
+    byId('retry').textContent = text.retry
+  })
+}
+
 async function start() {
-  byId('retry').hidden = true
-  byId('load-message').textContent = 'Загрузка…'
+  showLoading(false)
   try {
     const data = await loadData()
     play(openGame(data))
     byId('loading').hidden = true
   } catch {
     after.hidden = cover.hidden = stage.hidden = true
-    byId('load-message').textContent = 'Не удалось загрузить данные игры.'
-    byId('retry').hidden = false
+    showLoading(true)
   }
 }
 byId('retry').onclick = start

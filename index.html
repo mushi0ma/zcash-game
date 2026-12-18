@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Первая охота</title>
+<title>Zcash</title>
 <link rel="stylesheet" href="./src/web/hunt/scene.css">
 <link rel="stylesheet" href="./src/web/hunt/paper.css">
 <link rel="stylesheet" href="./src/web/hunt/episode.css">
@@ -28,8 +28,13 @@
  </defs>
 </svg>
 <section id="loading" aria-live="polite">
- <p id="load-message">Загружаем «Первую охоту»…</p>
- <button id="retry" hidden>Повторить загрузку</button>
+ <p id="load-message"></p>
+ <button id="retry" hidden></button>
+ <div id="language" role="group">
+  <button id="language-ru" lang="ru" aria-label="Русский">RU</button>
+  <button id="language-en" lang="en" aria-label="English">EN</button>
+  <p id="language-note" role="status" hidden></p>
+ </div>
 </section>
 <main id="stage" aria-label="Первая охота" hidden>
  <div class="scenery" aria-hidden="true">
@@ -74,12 +79,12 @@
  <button id="restore" hidden aria-label="Вернуть интерфейс">Вернуться</button>
 </main>
 <section id="cover" hidden aria-labelledby="cover-title">
- <div class="chapter-card">
+ <div class="chapter-card" id="intro-card">
   <p id="chapter"></p>
   <h1 id="cover-title" tabindex="-1"></h1>
   <div id="operations"></div>
-  <button id="continue">Начать охоту <svg aria-hidden="true"><use href="#arrow"/></svg></button>
-  <p class="source">Сохранённая расшифровка · тестовая сеть</p>
+  <button id="continue"><span id="start-label"></span><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+  <p class="source" id="intro-source"></p>
  </div>
 </section>
 <main id="after" hidden>
