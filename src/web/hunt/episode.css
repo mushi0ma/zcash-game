@@ -14,6 +14,10 @@
 #language button[aria-pressed=true]{border-color:var(--ember);color:var(--ember)}
 #language button:hover{background:#eed29c1c}
 #language-note{flex-basis:100%;font:14px/1.4 var(--ui);margin-top:6px}
+#page #language button{color:var(--ink)}
+#page #language button[aria-pressed=true]{border-color:var(--wine);color:var(--wine)}
+#page #language button:hover{background:#5a1e0e16}
+#coverage:not(:empty){margin-top:4px;color:#eee3d2;letter-spacing:normal}
 #notice{position:fixed;top:16px;right:4vw;max-width:min(70vw,440px);pointer-events:none;color:#fff0d7;font:16px/1.4 var(--ui);text-shadow:0 1px 4px #000}
 #notice p{margin:0 0 6px;padding:10px 14px;background:#080f1aee;border-left:2px solid var(--ember)}
 body.clean #notice,body:has(dialog[open]) #notice{display:none}
@@ -35,10 +39,10 @@ body.clean #notice,body:has(dialog[open]) #notice{display:none}
   #continue{font-size:16px;gap:12px;padding-inline:14px}
 }
 @media (max-height:400px){
-  #cover{padding-block:10px}
+  #cover{padding-block:6px}
   #cover-title{margin:6px 0 10px}
   #continue{margin:15px 0 12px}
-  #language{margin-top:6px}
+  #language{margin-top:2px}
 }
 
 body:has(#stage:not([hidden])) #notice {

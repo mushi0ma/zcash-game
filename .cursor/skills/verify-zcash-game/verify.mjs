@@ -9,7 +9,7 @@ import { extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { debugActions, verifyAutosave, verifyDebug, verifyDebugRelease, verifyDebugRetry, withDevServer } from './debug.mjs'
-import { verifyHunt, verifyHuntBlocked } from './hunt.mjs'
+import { verifyHunt, verifyHuntBlocked, verifyEnglishHunt } from './hunt.mjs'
 import { choiceChecks } from './choices.mjs'
 import { trailChecks } from './trail.mjs'
 
@@ -125,6 +125,8 @@ const webChecks = [
   ['V7-hunt', ['index.html', 'Марат', 'Неверная дата', 'Перезагрузка', 'Повтор', 'Верное письмо', 'Тимур', 'T5',
     'Сопоставить входы', 'Перезагрузка', 'Проверить A4 и A2', 'Открыть A4', 'Повторить проверку', 'Верное письмо', 'Перезагрузка'],
     context => verifyHunt(context, requireThat)],
+  ['V7-english', ['EN', 'Marat', 'Смена языка', 'Письмо и отказ', 'Восстановление', 'Образец', 'Timur', 'T5', 'A4', 'T7', 'Обещание', 'Получение'],
+    context => verifyEnglishHunt(context, requireThat)],
   ['V7-hunt-blocked', ['index.html', 'Повреждённое сохранение', 'Перезагрузка', 'Три ошибки', 'Тимур'],
     context => verifyHuntBlocked(context, requireThat)],
   ['V1-browser', phases.map((phase) => `check.html?scene=${phase}`), async ({ read }) => {

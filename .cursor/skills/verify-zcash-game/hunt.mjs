@@ -65,6 +65,7 @@ export async function verifyHunt({ page, open }, requireThat) {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await open('index.html')
   await verifyIntro(page, requireThat)
+  await click('#language-ru')
   await click('#continue')
   await phase('hunt:target1')
   requireThat(await q('html').getAttribute('lang') === 'ru' && await q('#language').isHidden(),
@@ -134,6 +135,84 @@ export async function verifyHunt({ page, open }, requireThat) {
   return { actions: 7, duplicateBlocked: true, triesAfterLinks: 3, restored: ['hunt:target1', 'hunt:target2', 'receive'] }
 }
 
+export async function verifyEnglishHunt({ page, open }, requireThat) {
+  const { q, phase, click, fill, send, journal } = controls(page, requireThat)
+  const english = async () => {
+    const visible = await q('body').innerText()
+    const labels = await page.evaluate(() => Array.from(document.querySelectorAll('[title],[aria-label],[alt]'))
+      .filter(el => el.getClientRects().length && el.lang !== 'ru')
+      .flatMap(el => ['title', 'aria-label', 'alt'].map(name => el.getAttribute(name))).join(' '))
+    requireThat(await q('html').getAttribute('lang') === 'en' && !/[а-яё]/i.test(visible + labels + await page.title()),
+      'В английской охоте остались русские подписи.')
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await open('index.html')
+  await q('#continue').waitFor()
+  await click('#language-en')
+  await click('#continue')
+  await phase('hunt:target1')
+  await english()
+  const first = await save(page)
+  await click('#menu')
+  await click('#language-ru')
+  requireThat(await q('#hero').innerText() === 'Марат' && await q('[data-resume]').isVisible(),
+    'Смена языка должна обновить меню и сцену без закрытия.')
+  await q('#language-en').press('Enter')
+  await english()
+  await click('[data-resume]')
+  requireThat(await save(page) === first && await q('#hero').innerText() === 'Marat', 'Смена языка изменила ход.')
+  await journal()
+  await english()
+  await click('[data-letter]')
+  await fill('A2', '800000', '2026-02-23')
+  requireThat(await q('select[name=amount] option:checked').innerText() === '0.008 TAZ'
+    && await q('select[name=day] option:checked').innerText() === '23 Feb 2026', 'Неверная дата или сумма на английском.')
+  await send()
+  await english()
+  const miss = await save(page)
+  await page.reload()
+  await phase('hunt:target1')
+  await journal()
+  await click('[data-letter]')
+  await fill('A2', '800000', '2026-02-23')
+  await english()
+  requireThat(await q('form [type=submit]').isDisabled() && /invoice/.test(await q('#tried').innerText())
+    && await save(page) === miss, 'После загрузки потеряна причина отказа или разрешён повтор.')
+  await click('[data-guide]')
+  await click('[data-lead]')
+  await english()
+  await click('[data-pattern]')
+  await phase('hunt:target2')
+  await english()
+  await journal()
+  for (const tx of ['T5', 'T7']) {
+    await click('[data-tx=' + tx + ']')
+    requireThat(!await q('.proof').count(), 'В английской версии преждевременно показана связь.')
+    await click('[data-confirm]')
+    await english()
+    const evidence = await q('.proof').innerText()
+    requireThat(/95\s*%/.test(evidence) && evidence.includes('same transaction'),
+      'Нет основания или веса связи в английской охоте.')
+    if (tx === 'T5') {
+      await click('[data-address=A4]')
+      await click('[data-open]')
+      await english()
+    }
+  }
+  await click('[data-return]')
+  await click('#call')
+  await click('[data-negotiate]')
+  await english()
+  requireThat(/viewing key/i.test(await q('dialog').innerText()), 'Условия обещания не объясняют ключ просмотра.')
+  await click('[data-pact]')
+  await phase('receive')
+  requireThat((await q('html').getAttribute('lang')) === 'ru'
+    && JSON.parse(await save(page)).actions.map(([type]) => type).join() === 'continue,attack,pattern,link,open,link,pact',
+    'Потеряна граница перевода или неверен порядок ходов.')
+  return { language: 'en', restored: true, actions: 7, next: 'receive' }
+}
+
 export async function verifyHuntBlocked({ page, open }, requireThat) {
   const { q, click, phase, letter, fill, send } = controls(page, requireThat)
   await page.setViewportSize({ width: 320, height: 568 })
@@ -147,6 +226,7 @@ export async function verifyHuntBlocked({ page, open }, requireThat) {
   await click('#language-en')
   requireThat(/original save is intact/.test(await status.innerText()) && await save(page) === '{',
     'Переключение языка должно перевести предупреждение и сохранить повреждённую запись.')
+  await click('#language-ru')
   await click('#continue')
   for (const [index, day] of ['2026-02-23', '2026-03-03', '2026-03-10'].entries()) {
     await phase('hunt:target1')
