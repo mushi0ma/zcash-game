@@ -8,7 +8,7 @@
 
 ## Как открыть
 
-Полноценный игровой экран пока отсутствует. `pnpm verify` запускает существующую `check.html` на Vite и импортирует `loadData` из `/src/web/data.ts` и `openGame` из `/src/web/game-save.ts` с того же origin.
+Проверку переходов и сохранения на экране первой охоты выполняет [V7](hunt.md). Для отдельной проверки адаптера V6 используется сервер разработки. `pnpm verify` запускает существующую `check.html` на Vite и импортирует `loadData` из `/src/web/data.ts` и `openGame` из `/src/web/game-save.ts` с того же origin.
 
 ## Проверка через Playwright
 
