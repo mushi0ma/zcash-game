@@ -45,6 +45,14 @@ body:is([data-phase=defense],[data-phase=court],[data-phase=end]) #after {
   font-size:16px;
 }
 #new-game:hover {text-decoration:underline;text-underline-offset:6px}
+#chapter-bar #language {margin:0;flex:none;max-width:15rem}
+#chapter-bar:has(#language) #new-game {margin-left:auto}
+@media (max-width:540px) {
+  #chapter-bar:has(#language) {flex-wrap:wrap;row-gap:4px}
+  #chapter-bar:has(#language) #act-name {flex-basis:100%}
+  #chapter-bar:has(#language) #new-game {margin-left:0}
+  #chapter-bar #language {max-width:50%}
+}
 #after #notice {position:static;margin:6px var(--gutter) 0;max-width:42rem}
 #moment {flex:1;display:flex;flex-direction:column}
 .trail {

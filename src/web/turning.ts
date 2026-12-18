@@ -2,8 +2,8 @@ import type { SceneView } from '../game/engine.ts'
 import { icon, node } from './elements.ts'
 import { ledger } from './trial.ts'
 import { huntText } from './hunt/text.ts'
-import { intro, type Language } from './i18n.ts'
-import { englishQuestions, turningText } from './turning-text.ts'
+import { decisionLabels, intro, type Language } from './i18n.ts'
+import { turningText } from './turning-text.ts'
 
 type Controls = {
   language: Language
@@ -76,9 +76,7 @@ function stage(frame: SceneView, { choose, next, language }: Controls) {
 
   const { decision, progress, time } = frame
   if (decision?.id !== 'receive' && decision?.id !== 'dest') throw new Error('Сцене нужен вопрос.')
-  const translation = language === 'en' ? englishQuestions[decision.id] : undefined
-  const question = translation?.question ?? decision.question
-  const labels: Readonly<Record<string, string>> | undefined = translation?.options
+  const { question, option: label } = decisionLabels(decision, language)
   const receive = decision.id === 'receive'
   if (receive) scene.append(heading(text.receive, act, question))
   else if (progress && time !== null) {
@@ -98,7 +96,7 @@ function stage(frame: SceneView, { choose, next, language }: Controls) {
       frame.setAttribute('href', '#turn-frame')
       symbol.prepend(frame)
     }
-    const choice = button('choice', () => choose(id), symbol, node('span', '', labels?.[id] ?? option.text), icon('arrow'))
+    const choice = button('choice', () => choose(id), symbol, node('span', '', label(option)), icon('arrow'))
     choice.dataset.choice = id
     choices.append(choice)
   }

@@ -1,22 +1,4 @@
-import type { GameState } from '../game/engine.ts'
 import type { Language } from './i18n.ts'
-
-type Question = 'receive' | 'dest'
-type EnglishQuestion = { [K in Question]: {
-  question: string
-  options: Record<NonNullable<GameState['choices'][K]>, string>
-} }
-
-export const englishQuestions = {
-  receive: {
-    question: 'Where should the second victim send the money?',
-    options: { same: 'Same address', fresh: 'New address' },
-  },
-  dest: {
-    question: 'How will you cash out?',
-    options: { drop: 'Use a money mule', exchange: 'Use my exchange account' },
-  },
-} satisfies EnglishQuestion
 
 const ru = {
   receive: 'Приём средств',

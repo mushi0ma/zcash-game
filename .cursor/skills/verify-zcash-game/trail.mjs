@@ -30,6 +30,17 @@ export function trailChecks(requireThat) {
     checks.push(['V8-english-' + receive, ['v2', 'EN', receive, 'Continue', 'Case file', 'RU → EN', dest, 'hide'],
       context => verifyTurning(context, requireThat, receive, dest), { mobile: true }])
   }
+  const paths = [
+    ['public', 'full', null, null],
+    ['together', 'full', 'move', 'later'],
+    ['separate', 'incoming', null, 'now'],
+    ['together', 'refuse', null, 'later'],
+  ]
+  for (const [hide, key, account, cash] of paths) {
+    const actions = ['v2', 'EN', hide, key, account, cash, 'defense'].filter(Boolean)
+    checks.push(['V8-english-' + hide + '-' + key, actions,
+      context => verifyEnglishChoices(context, requireThat, { hide, key, account, cash }), { mobile: true }])
+  }
   return checks
 }
 
@@ -99,10 +110,82 @@ async function verifyTurning({ page, open, read }, requireThat, receive, dest) {
   await phase('hide')
   const moves = JSON.parse(await save()).actions.slice(3)
   const index = same ? 0 : 1
-  requireThat(await q('html').getAttribute('lang') === 'ru' && await q('[data-destination=' + dest + ']').isVisible()
+  await english()
+  requireThat(await q('[data-destination=' + dest + ']').isVisible()
     && JSON.stringify(moves) === JSON.stringify([['choose', index], ['continue'], ['choose', index]]),
-    'При возврате к русскому тексту изменился канал вывода или история ходов.')
+    'На английском экране скрытия изменился канал вывода или история ходов.')
   return { receive, dest, added: moves.length, next: 'hide' }
+}
+
+async function verifyEnglishChoices({ page, open }, requireThat, { hide, key, account, cash }) {
+  const q = selector => page.locator(selector)
+  const save = () => page.evaluate(name => localStorage.getItem(name), saveKey)
+  const choose = id => q('[data-choice=' + id + ']').click()
+  const phase = name => q('body[data-phase="' + name + '"]').waitFor()
+  const first = key !== 'incoming'
+  const start = JSON.parse(checkpoint)
+  start.actions = [['continue'], [first ? 'pact' : 'delegate'], [first ? 'delegate' : 'pact'], ['choose', 1], ['continue'], ['choose', 0]]
+  await page.setViewportSize(first ? { width: 320, height: 568 } : { width: 568, height: 320 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await open('index.html')
+  await q('#language-en').click()
+  await page.evaluate(([name, text]) => localStorage.setItem(name, text), [saveKey, JSON.stringify(start)])
+
+  async function inspect(name, trust, time, promise) {
+    const before = await save()
+    await page.reload()
+    await phase(name)
+    await q('.trial-ledger summary').click()
+    await verifyEnglishScreen(page, requireThat)
+    requireThat(await q('.aqyl [data-time]').innerText() === String(time)
+      && await q('.reserve').last().locator('strong').innerText() === trust + ' / 100'
+      && !await q('[data-reveal],[data-memo]').count(), 'После восстановления изменились показатели или видимость в ' + name + '.')
+    if (promise) {
+      const note = q('[data-promise=' + promise + ']')
+      requireThat(await note.isVisible() && (await note.innerText()).includes(first ? 'Marat' : 'Timur'),
+        'Потеряно дело или статус обещания в ' + name + '.')
+    }
+    await q('#language-ru').click()
+    requireThat(await q('html').getAttribute('lang') === 'ru' && await q('.trial-ledger[open]').isVisible()
+      && (await q('.trial-ledger summary').innerText()).includes('Материалы дела'), 'Перевод закрыл дело или потерял русские подписи.')
+    await q('#language-en').press('Enter')
+    await verifyEnglishScreen(page, requireThat)
+    requireThat(await q('.trial-ledger[open]').isVisible() && await save() === before,
+      'Переключение языка закрыло материалы или записало ход.')
+  }
+
+  await inspect('hide', 50, 2, null)
+  const initial = await save()
+  await q('#new-game').click()
+  await verifyEnglishScreen(page, requireThat)
+  await q('[data-cancel]').click()
+  requireThat(await save() === initial && (await q('[data-destination=drop]').innerText()).includes('30%'),
+    'Отмена перезапуска изменила партию или условия вывода.')
+  await choose(hide)
+  await phase('key')
+  await inspect('key', 50, hide === 'separate' ? 1 : 2, 'pending')
+  const expected = { full: 95, incoming: 60, refuse: 0 }[key]
+  requireThat(await q('[data-choice]').count() === 3 && (await q('[data-choice=' + key + '] .choice-cost').innerText())
+    .includes('Trust 50 → ' + expected), 'Неверная цена решения по ключу.')
+  await choose(key)
+  if (account) {
+    await phase('account')
+    await inspect('account', 95, 3, 'kept')
+    requireThat((await q('[data-choice=move] .choice-cost').innerText()).includes('Trust 95 → 45'),
+      'Неверная цена перехода на новый счёт.')
+    await choose(account)
+  }
+  if (cash) {
+    await phase('cash')
+    await inspect('cash', account ? 45 : expected, account ? 3 : 1, key === 'refuse' ? 'broken' : 'kept')
+    await choose(cash)
+  }
+  await phase('defense')
+  const moves = JSON.parse(await save()).actions.length - start.actions.length
+  requireThat(await q('html').getAttribute('lang') === 'ru' && !await q('#language').isVisible()
+    && await q('[data-dispute]').count() > 0 && moves === [hide, key, account, cash].filter(Boolean).length,
+    'Защита открылась с потерянным или лишним решением либо неверным языком.')
+  return { hide, key, account, cash, moves, next: 'defense' }
 }
 
 async function verifyTrail({ page, open, read }, requireThat, route) {
