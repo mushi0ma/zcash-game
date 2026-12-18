@@ -135,16 +135,18 @@ export async function verifyHunt({ page, open }, requireThat) {
   return { actions: 7, duplicateBlocked: true, triesAfterLinks: 3, restored: ['hunt:target1', 'hunt:target2', 'receive'] }
 }
 
+export async function verifyEnglishScreen(page, requireThat) {
+  const visible = await page.locator('body').innerText()
+  const labels = await page.evaluate(() => Array.from(document.querySelectorAll('[title],[aria-label],[aria-valuetext],[alt]'))
+    .filter(el => el.getClientRects().length && el.lang !== 'ru')
+    .flatMap(el => ['title', 'aria-label', 'aria-valuetext', 'alt'].map(name => el.getAttribute(name))).join(' '))
+  requireThat(await page.locator('html').getAttribute('lang') === 'en' && !/[а-яё]/i.test(visible + labels + await page.title()),
+    'В английской сцене остались русские подписи.')
+}
+
 export async function verifyEnglishHunt({ page, open }, requireThat) {
   const { q, phase, click, fill, send, journal } = controls(page, requireThat)
-  const english = async () => {
-    const visible = await q('body').innerText()
-    const labels = await page.evaluate(() => Array.from(document.querySelectorAll('[title],[aria-label],[alt]'))
-      .filter(el => el.getClientRects().length && el.lang !== 'ru')
-      .flatMap(el => ['title', 'aria-label', 'alt'].map(name => el.getAttribute(name))).join(' '))
-    requireThat(await q('html').getAttribute('lang') === 'en' && !/[а-яё]/i.test(visible + labels + await page.title()),
-      'В английской охоте остались русские подписи.')
-  }
+  const english = () => verifyEnglishScreen(page, requireThat)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await open('index.html')
@@ -207,8 +209,9 @@ export async function verifyEnglishHunt({ page, open }, requireThat) {
   requireThat(/viewing key/i.test(await q('dialog').innerText()), 'Условия обещания не объясняют ключ просмотра.')
   await click('[data-pact]')
   await phase('receive')
-  requireThat((await q('html').getAttribute('lang')) === 'ru'
-    && JSON.parse(await save(page)).actions.map(([type]) => type).join() === 'continue,attack,pattern,link,open,link,pact',
+  await english()
+  requireThat((await q('#feedback').innerText()).includes('promised') &&
+    JSON.parse(await save(page)).actions.map(([type]) => type).join() === 'continue,attack,pattern,link,open,link,pact',
     'Потеряна граница перевода или неверен порядок ходов.')
   return { language: 'en', restored: true, actions: 7, next: 'receive' }
 }

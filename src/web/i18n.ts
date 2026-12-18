@@ -28,7 +28,7 @@ export const intro = {
     start: 'Start the hunt',
     source: 'Previously decrypted data · Zcash testnet',
     language: 'Language',
-    coverage: 'The story continues in Russian after the first two cases.',
+    coverage: 'The story continues in Russian after the first AQYL screen.',
     temporary: 'Language resets on reload.',
     blocked: 'Could not read your saved game. You can play without saving. Your original save is intact.',
     unavailable: 'Could not save your game. Keep this tab open.',

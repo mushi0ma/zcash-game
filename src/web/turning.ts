@@ -1,6 +1,17 @@
 import type { SceneView } from '../game/engine.ts'
 import { icon, node } from './elements.ts'
 import { ledger } from './trial.ts'
+import { huntText } from './hunt/text.ts'
+import { intro, type Language } from './i18n.ts'
+import { englishQuestions, turningText } from './turning-text.ts'
+
+type Controls = {
+  language: Language
+  choose: (option: string) => void
+  next: () => void
+  restart: () => void
+  mountLanguage: (panel: HTMLElement) => void
+}
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -20,8 +31,8 @@ function heading(title: string, act: string, text: string) {
     node('p', '', text))
 }
 
-function gauge(name: string, label: string, value: number) {
-  const text = Math.round(value * 100) + ' %'
+function gauge(name: string, label: string, value: number, language: Language) {
+  const text = Math.round(value * 100) + (language === 'en' ? '%' : ' %')
   const meter = node('meter', '')
   meter.value = value
   meter.setAttribute('aria-label', label)
@@ -31,47 +42,54 @@ function gauge(name: string, label: string, value: number) {
   return stat
 }
 
-function readings(progress: NonNullable<SceneView['progress']>, time: number) {
+function readings(progress: NonNullable<SceneView['progress']>, time: number, language: Language) {
+  const text = turningText[language]
   const remaining = node('strong', '', String(time))
   remaining.dataset.time = String(time)
   return node('section', 'readings',
     node('div', 'observer', node('div', 'iris'), node('span', '', 'AQYL')),
-    node('div', 'gauges', gauge('linked', 'Связь преступлений', progress.linked),
-      gauge('traced', 'Движение денег', progress.traced), gauge('named', 'Личность', progress.named)),
-    node('div', 'turn-reserve', node('small', '', 'Доступно выводов'), remaining))
+    node('div', 'gauges', gauge('linked', text.linked, progress.linked, language),
+      gauge('traced', text.traced, progress.traced, language), gauge('named', text.named, progress.named, language)),
+    node('div', 'turn-reserve', node('small', '', text.remaining), remaining))
 }
 
-function stage(frame: SceneView, choose: (option: string) => void, next: () => void) {
+function stage(frame: SceneView, { choose, next, language }: Controls) {
+  const text = turningText[language]
+  const act = huntText[language].act
   const scene = node('section', 'turn-scene')
   scene.setAttribute('aria-labelledby', 'turning-title')
   if (frame.phase === 'hunt:target3' && frame.target) {
     const marks = node('div', 'monitors')
     for (const fact of frame.graph.nodes) {
       if (fact.kind !== 'sealed' || fact.opened) continue
-      const mark = node('figure', 'sealed', icon('turn-locked'), node('figcaption', '', 'Закрытая операция'))
+      const mark = node('figure', 'sealed', icon('turn-locked'), node('figcaption', '', text.sealed))
       mark.dataset.sealed = ''
       marks.append(mark)
     }
     const address = frame.target.address
-    scene.append(heading('Цель 3', 'Акт I', 'У цели нет открытых платежей.'),
-      node('div', 'known', node('span', '', 'Известный адрес'), node('b', '', address.slice(0, 6) + '…' + address.slice(-4))),
+    scene.append(heading(text.third, act, text.noPublic),
+      node('div', 'known', node('span', '', text.known), node('b', '', address.slice(0, 6) + '…' + address.slice(-4))),
       marks)
-    if (frame.canContinue) scene.append(button('next', next, 'Продолжить', icon('arrow')))
+    if (frame.canContinue) scene.append(button('next', next, text.next, icon('arrow')))
     return scene
   }
 
   const { decision, progress, time } = frame
-  if (!decision) throw new Error('Сцене нужен вопрос.')
+  if (decision?.id !== 'receive' && decision?.id !== 'dest') throw new Error('Сцене нужен вопрос.')
+  const translation = language === 'en' ? englishQuestions[decision.id] : undefined
+  const question = translation?.question ?? decision.question
+  const labels: Readonly<Record<string, string>> | undefined = translation?.options
   const receive = decision.id === 'receive'
-  if (receive) scene.append(heading('Приём средств', 'Акт I', decision.question))
-  else if (decision.id === 'dest' && progress && time !== null) {
-    scene.append(readings(progress, time), heading('Охота на тебя', 'Акт II', decision.question))
+  if (receive) scene.append(heading(text.receive, act, question))
+  else if (progress && time !== null) {
+    scene.append(readings(progress, time, language), heading(text.dest, text.actII, question))
   } else throw new Error('Сцене нужны данные расследования.')
 
   const choices = node('div', receive ? 'monitors' : 'destinations')
   choices.setAttribute('role', 'group')
-  choices.setAttribute('aria-label', decision.question)
-  for (const { id, text } of decision.options) {
+  choices.setAttribute('aria-label', question)
+  for (const option of decision.options) {
+    const { id } = option
     const symbol = icon('turn-' + id)
     if (receive) {
       symbol.classList.add('gem')
@@ -80,7 +98,7 @@ function stage(frame: SceneView, choose: (option: string) => void, next: () => v
       frame.setAttribute('href', '#turn-frame')
       symbol.prepend(frame)
     }
-    const choice = button('choice', () => choose(id), symbol, node('span', '', text), icon('arrow'))
+    const choice = button('choice', () => choose(id), symbol, node('span', '', labels?.[id] ?? option.text), icon('arrow'))
     choice.dataset.choice = id
     choices.append(choice)
   }
@@ -88,39 +106,41 @@ function stage(frame: SceneView, choose: (option: string) => void, next: () => v
   return scene
 }
 
-function explain(frame: SceneView) {
+function explain(frame: SceneView, text: typeof turningText.ru) {
   const info = node('section', 'turn-help')
   if (frame.phase === 'receive') {
-    info.append(node('p', '', 'Выберите, куда принять второй платёж.'),
-      node('p', '', node('b', '', 'Тот же адрес. '), 'Следствие сразу свяжет оба эпизода. На вывод денег останется меньше времени.'),
-      node('p', '', node('b', '', 'Новый адрес. '), 'Второй платёж придёт на отдельный адрес. Связь между эпизодами придётся доказывать.'))
+    info.append(node('p', '', text.receiveHint),
+      node('p', '', node('b', '', text.same), text.sameHint),
+      node('p', '', node('b', '', text.fresh), text.freshHint))
   } else if (frame.phase === 'hunt:target3') {
-    info.append(node('p', '', 'Адрес известен, но закрытые операции не показывают, кто кому платил и сколько. Привязать их к этому адресу нельзя.'),
-      node('p', '', 'Здесь не нужно угадывать получателя. Нажмите «Продолжить», чтобы увидеть, что известно следствию.'))
+    info.append(node('p', '', text.privacy),
+      node('p', '', text.proceed))
   } else {
-    info.append(node('p', '', 'Шкалы AQYL показывают, что уже известно следствию. Число выводов — сколько переводов по частям вы успеете сделать до задержания. Спешить с ответом не нужно.'),
-      node('p', '', node('b', '', 'Дроп. '), 'Посредник заберёт 30 % от выведенной суммы и может дать показания.'),
-      node('p', '', node('b', '', 'Биржа. '), 'Посредника нет, но биржа передаст следствию ваше имя.'))
+    info.append(node('p', '', text.readings),
+      node('p', '', node('b', '', text.drop), text.dropHint),
+      node('p', '', node('b', '', text.exchange), text.exchangeHint))
   }
-  info.append(node('p', 'turn-trust', 'Доверие Дамира · ' + frame.trust + ' из 100'))
+  info.append(node('p', 'turn-trust', text.trust(frame.trust)))
   return info
 }
 
-function navigation(root: HTMLElement, scene: HTMLElement, frame: SceneView, restart: () => void) {
+function navigation(root: HTMLElement, scene: HTMLElement, frame: SceneView, { language, restart, mountLanguage }: Controls) {
+  const text = turningText[language]
+  const common = huntText[language]
   const panel = node('dialog', 'turn-panel')
   panel.setAttribute('aria-labelledby', 'turn-panel-title')
-  const restore = button('restore', toggle, 'Вернуться')
+  const restore = button('restore', toggle, common.back)
   restore.hidden = true
   const menu = button('turningMenu', openMenu, icon('menuMark'))
-  menu.setAttribute('aria-label', 'Меню')
-  const help = button('hint', () => open('Подсказка', explain(frame)), 'Подсказка')
+  menu.setAttribute('aria-label', common.menu)
+  const help = button('hint', () => open(text.hint, explain(frame, text)), text.hint)
   const tools = node('div', 'turn-tools', menu, help)
   if (frame.phase === 'dest') {
     tools.append(button('case', () => {
-      const file = ledger(frame)
+      const file = ledger(frame, language)
       file.open = true
       open('AQYL', file)
-    }, icon('folder'), 'Дело'))
+    }, icon('folder'), text.caseFile))
   }
   root.append(tools, scene, restore, panel)
 
@@ -142,7 +162,7 @@ function navigation(root: HTMLElement, scene: HTMLElement, frame: SceneView, res
     const heading = node('h2', '', label)
     heading.id = 'turn-panel-title'
     const x = button('close', close, icon('x'))
-    x.setAttribute('aria-label', 'Закрыть')
+    x.setAttribute('aria-label', text.close)
     panel.replaceChildren(node('header', '', heading, x), ...contents)
     if (!panel.open) panel.showModal()
     panel.scrollTop = 0
@@ -150,16 +170,22 @@ function navigation(root: HTMLElement, scene: HTMLElement, frame: SceneView, res
   }
 
   function openMenu() {
+    // После смены языка прежняя кнопка уже вне DOM. Диалог вернёт фокус на новую.
+    if (!panel.open) menu.focus({ preventScroll: true })
     const still = document.body.classList.contains('still')
     const motion = button('motion', () => {
       document.body.classList.toggle('still')
       openMenu()
       panel.querySelector<HTMLElement>('[data-motion]')?.focus()
-    }, reduced.matches ? 'Движение отключено системой' : still ? 'Включить движение' : 'Остановить движение', icon('arrow'))
+    }, reduced.matches ? common.systemMotion : still ? common.motionOn : common.motionOff, icon('arrow'))
     motion.disabled = reduced.matches
-    open('Зимняя Астана', button('resume', close, 'К сцене', icon('arrow')),
-      button('art', toggle, 'Скрыть интерфейс', icon('arrow')), motion,
-      button('restart', () => { close(); restart() }, 'Начать заново', icon('arrow')))
+    open(text.winter, button('resume', close, text.resume, icon('arrow')),
+      button('art', toggle, text.hide, icon('arrow')), motion,
+      button('restart', () => { close(); restart() }, common.restart, icon('arrow')))
+    const footer = node('div', 'turn-language')
+    if (language === 'en' && frame.phase === 'dest') footer.append(node('p', 'note', intro.en.coverage))
+    panel.append(footer)
+    mountLanguage(footer)
   }
 
   panel.oncancel = event => { event.preventDefault(); close() }
@@ -169,6 +195,7 @@ function navigation(root: HTMLElement, scene: HTMLElement, frame: SceneView, res
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) close()
   }
   root.addEventListener('turn-hide', toggle)
+  return openMenu
 }
 
 document.addEventListener('keydown', event => {
@@ -187,7 +214,7 @@ document.addEventListener('keydown', event => {
   }
 })
 
-export function turning(frame: SceneView, choose: (option: string) => void, next: () => void, restart: () => void) {
+export function turning(frame: SceneView, controls: Controls) {
   const root = node('article', 'turning')
   const art = node('div', 'turn-decor')
   art.setAttribute('aria-hidden', 'true')
@@ -207,7 +234,7 @@ export function turning(frame: SceneView, choose: (option: string) => void, next
         <i class="turn-desk"></i><i class="lamp"></i>
       </div></div>`)
   root.append(art, node('div', 'turn-shade'))
-  navigation(root, stage(frame, choose, next), frame, restart)
+  const openMenu = navigation(root, stage(frame, controls), frame, controls)
   root.onpointermove = event => {
     if (event.pointerType === 'touch' || reduced.matches || document.body.classList.contains('still')) return
     const travel = Math.min(7, innerWidth * .008, innerHeight * .014)
@@ -218,5 +245,5 @@ export function turning(frame: SceneView, choose: (option: string) => void, next
     root.style.removeProperty('--dx')
     root.style.removeProperty('--dy')
   }
-  return root
+  return { root, openMenu }
 }
