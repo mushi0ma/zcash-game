@@ -41,6 +41,7 @@ export function createSound(volumes: Volumes = DEFAULT_VOLUMES, bank: Bank = { e
   const level = { ...volumes }
   let on: ReturnType<typeof build> | null = null
   let wanted: AmbienceId | null = null
+  let changeId = 0
   let hum: { id: AmbienceId; voice: Promise<Voice | null> } | null = null
   const voices: Voice[] = []
   const last = new Map<EffectId, number>()
@@ -77,8 +78,11 @@ export function createSound(volumes: Volumes = DEFAULT_VOLUMES, bank: Bank = { e
   }
 
   async function playFile(ctx: AudioContext, f: SoundFile, out: AudioNode, loop: boolean, fade: number, when = 0): Promise<Voice | null> {
+    const change = changeId
     const buffer = await load(ctx, f.file)
-    if (!buffer) return null
+    // Пока шла загрузка, игрок мог вернуться в пролог или перейти в суд.
+    if (!buffer || on?.ctx !== ctx || change !== changeId) return null
+    if (!loop && (document.hidden || !level.master || !level.effects)) return null
     const g = new GainNode(ctx, { gain: 0 })
     const start = Math.max(when, ctx.currentTime)
     g.gain.setValueAtTime(0, start)
@@ -112,6 +116,7 @@ export function createSound(volumes: Volumes = DEFAULT_VOLUMES, bank: Bank = { e
   function ambience(id: AmbienceId | null) {
     wanted = id
     if (!on || hum?.id === (id ?? undefined)) return
+    changeId++
     hum?.voice.then((v) => v?.stop(1.5))
     hum = null
     if (!id) return

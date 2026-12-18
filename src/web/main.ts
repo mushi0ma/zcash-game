@@ -1,4 +1,6 @@
 import { projectScene, type Action, type GameEvent } from '../game/engine.ts'
+import { gameAudio } from '../sound/game-audio.ts'
+import { soundSettings } from './audio-panel.ts'
 import { loadData } from './data.ts'
 import { intro, readLanguage, saveLanguage, type Language } from './i18n.ts'
 import { openGame } from './game-save.ts'
@@ -20,6 +22,7 @@ const notice = byId('notice')
 const feedback = byId('feedback')
 const warning = byId('save-status')
 const picker = byId('language')
+const audio = gameAudio()
 let language = readLanguage()
 
 function languagePicker(container: HTMLElement, onChange: () => void) {
@@ -29,7 +32,8 @@ function languagePicker(container: HTMLElement, onChange: () => void) {
   const note = byId('language-note')
   function refresh() {
     const text = intro[language]
-    picker.setAttribute('aria-label', text.language)
+    soundSettings(audio, language)
+    byId('locales').setAttribute('aria-label', text.language)
     ru.setAttribute('aria-pressed', String(language === 'ru'))
     en.setAttribute('aria-pressed', String(language === 'en'))
     note.textContent = note.hidden ? '' : text.temporary
@@ -110,6 +114,12 @@ function play(game: ReturnType<typeof openGame>) {
       return
     }
     previous = touch ? { x, y, at, phase } : undefined
+    const target = event.target
+    if (!event.isTrusted || !(target instanceof Element) || target.closest('#language, #audio-panel')) return
+    if (target.closest('button, summary')) audio.unlock()
+    if (target.closest('[data-case], .trial-ledger:not([open]) > summary, .trial-charges details:not([open]) > summary')) {
+      audio.evidence()
+    }
   }, true)
   document.addEventListener('keydown', event => {
     if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) event.preventDefault()
@@ -144,6 +154,7 @@ function play(game: ReturnType<typeof openGame>) {
 
     if (!update) closeBook()
     document.body.dataset.phase = frame.phase
+    audio.scene(frame.phase)
     const turn = frame.phase === 'receive' || frame.phase === 'hunt:target3' || frame.phase === 'dest'
     after.classList.toggle('turning-active', turn)
     byId('chapter-bar').hidden = turn
@@ -169,7 +180,7 @@ function play(game: ReturnType<typeof openGame>) {
 
     if (hunt && (frame.target?.id === 'target1' || frame.target?.id === 'target2')) {
       const target = frame.target.id
-      const draw = (change?: HuntUpdate) => showHunt(hunt, frame.graph, target, send, openMenu, language, change)
+      const draw = (change?: HuntUpdate) => showHunt(hunt, frame.graph, target, send, openMenu, audio.evidence, language, change)
       function openMenu() {
         const panel = showMenu(language, reset, openMenu)
         languagePicker(panel, () => {

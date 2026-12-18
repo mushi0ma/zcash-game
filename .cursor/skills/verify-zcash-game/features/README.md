@@ -7,7 +7,7 @@
 | [V1. Охота](cli.md) | `pnpm play`, `check.html?scene=hunt:target3` |
 | [V2. Раскрытие](scenes.md) | `check.html?scene=defense` |
 | [V3. Защита и приговор](cli.md) | `pnpm play`, `check.html?scene=court`, `check.html?scene=end` |
-| [V4. Утилиты](sound.md) | `check.html`, `sound.html`, `sound.html?check` |
+| [V4. Звук игры и утилиты](sound.md) | `index.html`, `check.html`, `sound.html`, `sound.html?check` |
 | [V5. Отладочная песочница](debug.md) | `debug.html` на Vite, 404 на сервере `dist/` |
 | [V6. Автосохранение](save.md) | Браузерный адаптер `web/game-save.ts` на Vite |
 | [V7. Первая охота](hunt.md) | `index.html` в сборке, обе цели и восстановление |

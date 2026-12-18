@@ -112,7 +112,7 @@ export type HuntUpdate = { pair: Pair; proven: boolean } | { opened: string; add
 
 /** Обработчики замыкают снимок и его ревизию. Ни одно действие не меняет доску самостоятельно. */
 export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1' | 'target2',
-  send: (action: Action) => void, openMenu: () => void, language: Language, result?: HuntUpdate) {
+  send: (action: Action) => void, openMenu: () => void, evidenceOpened: () => void, language: Language, result?: HuntUpdate) {
   const text = huntText[language]
   const calendar = new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-GB', {
     month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
@@ -270,6 +270,7 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
   }
 
   function address(a: string) {
+    evidenceOpened()
     sheet(language, 'address', person.name, text.address(label(a)), journal)
     page.append(node('p', 'lead', (a === hunt.opened[0] ? text.initial + '. ' : '') + text.publicActivity))
     for (const tx of hunt.txs) if (tx.from.includes(a) || tx.to.some(o => o.address === a)) {
@@ -296,6 +297,7 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
   }
 
   function dossier() {
+    evidenceOpened()
     sheet(language, 'dossier', text.dossier, person.name, journal)
     const photo = node('img', 'photo')
     photo.src = document.querySelector<HTMLImageElement>('#portrait-' + role)!.src
@@ -305,12 +307,13 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
       row(text.links, String(graph.links.length)))), addressButton(hunt.opened[0], 'minor', text.inspectAddress(base), icon('go')))
   }
 
-  function showPair(a: string, b: string) {
+  function showPair(a: string, b: string, automatic = false) {
     const tx = shared(a, b)
-    if (tx) payment(tx)
+    if (tx) payment(tx, automatic)
   }
 
-  function payment(tx: BoardTx) {
+  function payment(tx: BoardTx, automatic = false) {
+    if (!automatic) evidenceOpened()
     const link = tx.from.length === 2 && evidence(tx.from[0], tx.from[1])
     sheet(language, link ? 'result' : 'payment', person.name + '  /  ' + longDay(tx), text.paymentTitle(transactions[tx.txid]), journal)
     const serialDate = new Date(tx.at * 1000).toISOString().slice(0, 10)
@@ -378,7 +381,7 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
 
   if (result && 'opened' in result) journal()
   else if (result?.proven) {
-    showPair(...result.pair)
+    showPair(...result.pair, true)
     dialog.classList.add('proved')
   } else if (result) compare(result.pair, text.notYet)
 }

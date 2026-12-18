@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { debugActions, verifyAutosave, verifyDebug, verifyDebugRelease, verifyDebugRetry, withDevServer } from './debug.mjs'
 import { verifyHunt, verifyHuntBlocked, verifyEnglishHunt } from './hunt.mjs'
+import { audioChecks } from './game-audio.mjs'
 import { choiceChecks } from './choices.mjs'
 import { trailChecks } from './trail.mjs'
 
@@ -17,6 +18,7 @@ const root = fileURLToPath(new URL('../../../', import.meta.url))
 const prefix = '/verify/nested/'
 const mime = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm',
+  '.ogg': 'audio/ogg', '.wav': 'audio/wav',
   '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.ttf': 'font/ttf', '.svg': 'image/svg+xml', '.png': 'image/png',
 }
 const phases = ['prologue', 'hunt:target1', 'hunt:target2', 'receive', 'hunt:target3', 'dest', 'hide', 'key', 'account', 'cash', 'defense', 'court', 'end']
@@ -120,6 +122,7 @@ async function withPage(browser, url, drive, { allowLocalWebSocket = false, mobi
 const trail = trailChecks(requireThat)
 const choices = choiceChecks(requireThat)
 const webChecks = [
+  ...audioChecks(requireThat),
   ...choices,
   ...trail,
   ['V7-hunt', ['index.html', 'Марат', 'Неверная дата', 'Перезагрузка', 'Повтор', 'Верное письмо', 'Тимур', 'T5',

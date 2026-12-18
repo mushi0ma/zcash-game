@@ -161,8 +161,9 @@ export function playHum(ctx: BaseAudioContext, h: Hum, out: AudioNode, echo: Aud
 export function fadeOut(ctx: BaseAudioContext, voice: GainNode, sources: AudioScheduledSourceNode[], fade: number) {
   if (ctx.state === 'closed') return
   const now = ctx.currentTime
+  const current = voice.gain.value
   voice.gain.cancelScheduledValues(now)
-  voice.gain.setValueAtTime(voice.gain.value, now)
+  voice.gain.setValueAtTime(current, now)
   voice.gain.linearRampToValueAtTime(0, now + fade)
   for (const s of sources) s.stop(now + fade)
 }
