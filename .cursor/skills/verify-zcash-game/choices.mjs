@@ -259,6 +259,7 @@ async function pact({ page, open }, requireThat, route) {
   const result = key === 'refuse' ? 'broken' : 'kept'
   async function promise(name, state = result) {
     await reload(name)
+    requireThat(!await scene('[data-promise] img').count(), 'Восстановление повторило реакцию Дамира.')
     const marker = scene('[data-promise=' + state + ']')
     const victim = pledgeTarget === 1 ? 'Марата' : 'Тимура'
     requireThat(await scene('[data-promise]').count() === 1 && await marker.isVisible() && (await marker.innerText()).includes(victim),
@@ -268,7 +269,9 @@ async function pact({ page, open }, requireThat, route) {
   await promise('key', 'pending')
   requireThat(await scene('[data-choice]:visible:enabled').count() === 3,
     'Обещание не должно запрещать отказ или ограничивать выбор ключа.')
+  await scene('img.damir-05').evaluate(img => img.decode())
   await choose(key)
+  await scene('[data-promise=' + result + '] img.damir-' + result).evaluate(img => img.decode())
   if (key === 'full') {
     await promise('account')
     await choose('stay')
@@ -374,5 +377,11 @@ async function doubleTap({ page, q, save }, requireThat, action, expectedTarget)
   const [first, second] = await touches.jsonValue()
   requireThat(first?.target === action && second?.target === expectedTarget && second.time - first.time < 350,
     'Не воспроизвелось перекрытие двух кнопок при быстром касании. Проверьте компоновку.')
+  requireThat(await page.evaluate(() => document.activeElement?.tagName === 'H1'),
+    'Повторное касание перевело фокус на кнопку следующей сцены.')
+  const saved = await save()
+  await page.keyboard.press('Enter')
+  requireThat(await save() === saved && !await q('dialog[open]').count(),
+    'После отброшенного касания Enter активировал следующую кнопку.')
   return { before, writes, second }
 }

@@ -1,14 +1,87 @@
-#cover{display:grid;place-content:center;min-height:100vh;min-height:100dvh;padding:30px 6vw;text-align:center;background:radial-gradient(ellipse at 50% 48%,#11243380,#050914e0 85%),linear-gradient(#07111b4d,#080b14c9),url('/hunt/art/room.png') center/cover}
-.chapter-card{max-width:44rem;text-shadow:0 2px 12px #060810}
-#chapter,.source{font:14px/1.5 var(--ui);letter-spacing:.13em;color:#f4d5a7}
-#chapter{text-transform:uppercase}
-#cover-title{font:400 clamp(48px,7.2vw,110px)/1.12 var(--hand);margin:20px 0 32px;color:var(--ember);outline:none}
-#operations{display:flex;justify-content:center;flex-wrap:wrap;gap:16px 34px}
-#operations span{padding:12px 0;border-block:1px solid #e7cc9b88;font:17px/1.4 var(--book)}
-#continue{display:inline-flex;align-items:center;gap:24px;color:#ffe4b5;margin:36px auto 26px;padding:13px 22px;font:500 19px/1.4 var(--book);border:1px solid #ddb274a6;background:#0c1423bf}
-#continue:hover{color:white;background:#362715da}
-#continue svg{width:34px}
-.source{font-size:13px;letter-spacing:.02em}
+#cover {
+  position:relative;
+  isolation:isolate;
+  display:grid;
+  align-items:center;
+  min-height:100vh;
+  min-height:100dvh;
+  padding:clamp(36px,8vh,110px) 5vw;
+  text-align:center;
+  background:radial-gradient(ellipse at 24% 32%,#273645,#0a101a 77%);
+}
+.court-04 {
+  position:absolute;
+  inset:0;
+  z-index:-2;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  object-position:15% top;
+  pointer-events:none;
+}
+#cover::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  background:linear-gradient(90deg, transparent 30%, #050c15a8 61%,#050913a3),
+    linear-gradient(0deg,#020811a6,transparent 46%);
+}
+.chapter-card {
+  width:min(100%,48rem);
+  justify-self:center;
+  text-shadow:0 2px 12px #060810;
+}
+#cover:has(.court-04) .chapter-card {justify-self:end;width:52%}
+#chapter,.source {font:14px/1.5 var(--ui);letter-spacing:.13em;color:#f4d5a7}
+#chapter {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:16px;
+  text-transform:uppercase;
+}
+#chapter::before,#chapter::after {content:"";width:clamp(24px,5vw,84px);height:1px;background:linear-gradient(90deg,transparent,#f7c981)}
+#chapter::after {scale:-1 1}
+#cover-title {
+  font:400 clamp(47px,6.4vw,116px)/1.08 var(--hand);
+  margin:18px 0 35px;
+  color:#fff1d7;
+  outline:none;
+}
+#operations {
+  display:flex;
+  align-items:stretch;
+  justify-content:center;
+  gap:clamp(22px,3vw,54px);
+}
+#operations span {
+  display:grid;
+  justify-items:center;
+  gap:9px;
+  font:clamp(15px,1.14vw,21px)/1.42 var(--book);
+  text-wrap:balance;
+  color:#d5ecf7;
+}
+#operations svg {width:41px;height:45px;stroke-width:2;filter:drop-shadow(0 0 10px #6cb8d486)}
+#continue {
+  display:inline-flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:32px;
+  min-height:54px;
+  margin:clamp(26px,5vh,68px) 0 20px;
+  padding:14px 30px;
+  font:500 clamp(18px,1.34vw,25px)/1.35 var(--book);
+  border:1px solid #edc88d;
+  color:#241608;
+  background:linear-gradient(110deg,#ffe6b8,#dfac6b);
+  box-shadow:inset 0 0 0 3px #efc990,inset 0 0 0 4px #744d2c85,0 6px 32px #0006;
+}
+#continue svg {width:38px;height:21px}
+#continue:hover {filter:brightness(1.1)}
+#continue:focus-visible {outline-color:#ffe9c5}
+.source {font-size:14px;letter-spacing:.02em;color:#e9dcc9}
 #language{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 6px;margin-top:14px}
 #language button{display:block;min-width:46px;min-height:44px;margin:0;padding:0 10px;font:500 14px/1 var(--ui);letter-spacing:.08em;color:#efe6d9;background:transparent;border:0;border-bottom:2px solid transparent}
 #language button[aria-pressed=true]{border-color:var(--ember);color:var(--ember)}
@@ -23,25 +96,46 @@ body.clean #notice,body:has(dialog[open]) #notice{display:none}
 #save-status{color:#ffdf9f}
 #page .picks{flex-wrap:wrap;row-gap:14px}
 #tried p{margin-top:5px}
-@media(max-width:600px),(max-height:480px){
-  #notice{font-size:14px;top:9px}
-  #notice p{padding:6px 9px}
-  #cover-title{margin:12px 0 17px}
-  #continue{margin:22px 0 17px}
-  #operations{gap:8px 20px}
-  #operations span{padding:7px 0;font-size:15px}
-  #cover:has(~ #notice p:not([hidden])){padding-top:112px}
+@media (max-aspect-ratio: 6/5) {
+  #cover {padding:30px 6vw 20px}
+  #cover:has(.court-04) {align-items:end;padding-top:min(49vh,74vw)}
+  #cover:has(.court-04) .chapter-card {width:100%}
+  .court-04 {height:min(76vh,110vw);object-position:8% top;mask-image:linear-gradient(#000 54%,transparent)}
+  #cover::before {background:linear-gradient(0deg,#070b12 5%,#07111db5 45%,transparent 69%)}
+  #cover-title {font-size:clamp(42px,10.8vw,88px);margin:12px 0 20px}
+  #operations {gap:16px}
+  #operations span {max-width:13em}
+  #operations svg {width:34px;height:37px}
+  #continue {margin:24px 0 16px}
 }
-
-@media (max-width:420px){
-  #cover-title{font-size:11vw}
-  #continue{font-size:16px;gap:12px;padding-inline:14px}
+@media(max-width:600px),(max-height:480px) {
+  #notice {font-size:14px;top:9px}
+  #notice p {padding:6px 9px}
+  #chapter,.source {font-size:13px}
+  #chapter {gap:10px;letter-spacing:.08em}
+  #cover:has(~ #notice p:not([hidden])) {padding-top:max(112px,23vh)}
 }
-@media (max-height:400px){
-  #cover{padding-block:6px}
-  #cover-title{margin:6px 0 10px}
-  #continue{margin:15px 0 12px}
-  #language{margin-top:2px}
+@media(max-width:420px) {
+  #cover-title {font-size:11vw}
+  #operations span {font-size:14px}
+  #continue {font-size:17px;gap:16px;padding:12px 20px}
+}
+@media(max-height:680px) and (max-aspect-ratio:6/5) {
+  #cover:has(.court-04) {padding-block:min(34vh,60vw) 10px}
+  #cover-title {margin-block:8px 14px}
+  #continue {margin-block:16px 10px}
+  #cover #language {margin-top:6px}
+}
+@media(max-height:500px) and (min-aspect-ratio:6/5) {
+  #cover {padding:10px 3vw}
+  #cover:has(.court-04) .chapter-card {width:55%}
+  #chapter::before,#chapter::after {display:none}
+  #cover-title {margin:6px 0 12px;font-size:clamp(32px,6.5vw,56px)}
+  #operations {gap:14px}
+  #operations span {gap:4px;font-size:13px}
+  #operations svg {width:26px;height:28px}
+  #continue {min-height:44px;margin:14px 0 10px;padding:8px 17px;font-size:16px}
+  #language {margin-top:2px}
 }
 
 body:has(#stage:not([hidden])) #notice {

@@ -155,7 +155,21 @@ dialog[data-mode=menu]{width:min(450px,88vw);margin:auto;inset:0}
  #page .letters .primary{padding-inline:13px}
 }
 #tries{display:block;color:var(--wine);font-weight:500;margin:0 0 7px}
-.amount{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.amount{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.amount .value {position:relative;animation:inspect-amount .44s ease-out}
+.amount .value::after {
+  content:"";
+  position:absolute;
+  inset:auto -2px -3px;
+  height:5px;
+  background:var(--wine);
+  opacity:.64;
+  clip-path:polygon(0 42%,30% 24%,90% 38%,100% 71%,75% 60%,18% 81%,2% 100%);
+  transform-origin:left;
+  animation:mark-amount .4s .16s ease-out backwards;
+}
+@keyframes inspect-amount {from {scale:.95;color:#55351e}}
+@keyframes mark-amount {from {scale:0 1}}
 .amount time{font:16px var(--ui);color:#594636;font-variant-numeric:tabular-nums}
 dialog:is([data-mode=payment],[data-mode=result]) #sheet{height:672px}
 dialog:is([data-mode=payment],[data-mode=result]) #page{flex:1;display:flex;flex-direction:column;align-items:flex-start}

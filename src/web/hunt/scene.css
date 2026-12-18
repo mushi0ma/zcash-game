@@ -53,7 +53,7 @@ h1,h2,h3,p{margin:0;font-weight:400}
 #finding svg{width:21px;height:21px}
 #finding svg:last-child{width:14px}
 @keyframes words-in{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
-body:has(dialog[open]) .scenery{transform:scale(1.046);filter:brightness(.56) saturate(.82)}
+body:has(dialog[open]) .scenery{filter:brightness(.56) saturate(.82)}
 body:has(dialog[open]) #story{opacity:0;transition:opacity .22s}
 #restore{position:absolute;right:20px;bottom:16px;color:#fff0d9;background:#110e0ca8;font:16px var(--ui);padding:12px 18px}
 body.clean .shade{opacity:.08}
@@ -146,6 +146,12 @@ body.still *,body.still *::before,body.still *::after{animation:none!important;t
   body:not(.still) :is(#room, #weather) {
     translate: calc(.36 * var(--dx, 0px)) calc(.36 * var(--dy, 0px));
   }
+  body:not(.still):has(dialog[open]) .scenery {transform:scale(1.02)}
+  body:not(.still) .first-look :is(#room, #weather) {
+    transform-origin:42% 48%;
+    animation:establish 6s cubic-bezier(.16,.54,.36,1) backwards;
+  }
+  @keyframes establish { from { scale:1.012 } }
   body:not(.still) :is(#weather, #steam) { display: block; }
   #snow path { animation: snowfall var(--period) linear infinite; }
   #steam::before, #steam::after {
