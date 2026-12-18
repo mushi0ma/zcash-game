@@ -35,12 +35,40 @@ function controls(page, requireThat) {
   return { q, click, phase, journal, letter, fill, send, compare }
 }
 
+async function verifyIntro(page, requireThat) {
+  const q = selector => page.locator(selector)
+  const language = () => q('html').getAttribute('lang')
+  await q('#continue').waitFor()
+  requireThat(await language() === 'ru' && await page.title() === 'Первая охота', 'Без настройки пролог должен открываться по-русски.')
+  await q('#language-en').press('Enter')
+  requireThat(await language() === 'en' && await page.title() === 'The First Hunt' && await save(page) === null,
+    'Смена языка должна сразу обновить пролог без записи хода.')
+  await page.route(/\/scenario-[^/]+\.json$/, route => route.abort(), { times: 1 })
+  await page.reload()
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await q('#continue').waitFor()
+  requireThat(await language() === 'en' && await q('#language-en').getAttribute('aria-pressed') === 'true'
+    && !/[а-яё]/i.test(await q('body').innerText()) && /Zcash testnet/.test(await q('#intro-source').innerText())
+    && (await q('#operations span').allInnerTexts()).join('|') === 'Transaction 01 · Shielded|Transaction 02 · Shielded',
+    'После повтора нужны английский пролог, источник и только две закрытые операции.')
+  await q('#language-ru').click()
+  requireThat(await language() === 'ru' && await q('#continue').innerText() === 'Начать охоту',
+    'Не удалось вернуться на русский.')
+  await q('#language-en').click()
+  await page.reload()
+  await q('#continue').waitFor()
+  requireThat(await language() === 'en' && await save(page) === null, 'При перезагрузке потерян язык или записан лишний ход.')
+}
+
 export async function verifyHunt({ page, open }, requireThat) {
   const { q, click, phase, journal, letter, fill, send, compare } = controls(page, requireThat)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await open('index.html')
+  await verifyIntro(page, requireThat)
   await click('#continue')
   await phase('hunt:target1')
+  requireThat(await q('html').getAttribute('lang') === 'ru' && await q('#language').isHidden(),
+    'При переходе к Марату должен открыться русскоязычный экран охоты.')
   await letter(3)
   await fill('A2', '800000', '2026-02-23')
   await send()
@@ -116,6 +144,9 @@ export async function verifyHuntBlocked({ page, open }, requireThat) {
   const status = q('#save-status')
   await status.waitFor()
   requireThat((await status.innerText()).trim(), 'Ошибка сохранения осталась без пояснения.')
+  await click('#language-en')
+  requireThat(/original save is intact/.test(await status.innerText()) && await save(page) === '{',
+    'Переключение языка должно перевести предупреждение и сохранить повреждённую запись.')
   await click('#continue')
   for (const [index, day] of ['2026-02-23', '2026-03-03', '2026-03-10'].entries()) {
     await phase('hunt:target1')
