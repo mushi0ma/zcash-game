@@ -1,12 +1,17 @@
 import { projectScene, type Action, type AttackResult, type GameEvent } from '../game/engine.ts'
 import { loadData } from './data.ts'
 import { openGame } from './game-save.ts'
+import { trial } from './trial.ts'
+import { trail, chapterName } from './trail.ts'
 import { setupAmbience } from './hunt/ambience.ts'
 import { closeBook, confirmRestart, showHunt, type PairResult } from './hunt/book.ts'
 
 const byId = (id: string) => document.getElementById(id)!
 const stage = byId('stage')
 const cover = byId('cover')
+const after = byId('after')
+const moment = byId('moment')
+const notice = byId('notice')
 const feedback = byId('feedback')
 const warning = byId('save-status')
 const messages: Record<AttackResult, string> = {
@@ -30,7 +35,28 @@ function play(game: ReturnType<typeof openGame>) {
     render()
   }
 
-  function render(message = '', pair?: PairResult) {
+  byId('new-game').onclick = () => confirmRestart(reset)
+
+  // Второе нажатие может попасть уже в кнопку следующего вопроса.
+  let previous: { x: number; y: number; at: number } | undefined
+  moment.addEventListener('click', event => {
+    if (!event.detail || !(event.target instanceof Element) ||
+        !event.target.closest('[data-choice], [data-next], [data-plead]')) {
+      previous = undefined
+      return
+    }
+    const { clientX: x, clientY: y, timeStamp: at } = event
+    // При касании браузер может прислать два независимых click с detail=1.
+    const touch = event instanceof PointerEvent && event.pointerType === 'touch'
+    const repeatTap = touch && previous && at - previous.at < 350 && Math.hypot(x - previous.x, y - previous.y) < 12
+    previous = touch ? { x, y, at } : undefined
+    if (event.detail > 1 || repeatTap) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  }, true)
+
+  function render(message = '', pair?: PairResult, events: GameEvent[] = []) {
     const { view, revision, status } = game.current()
     const frame = projectScene(view)
     const hunt = frame.hunt
@@ -53,13 +79,17 @@ function play(game: ReturnType<typeof openGame>) {
         render('Адрес ' + hunt.labels.addresses[action.address] + ' открыт. ' + change)
         return
       }
-      render(response(result.events))
+      render(response(result.events), undefined, result.events)
     }
 
     if (!pair) closeBook()
     document.body.dataset.phase = frame.phase
     stage.hidden = !hunt
-    cover.hidden = Boolean(hunt)
+    cover.hidden = !frame.preview
+    after.hidden = Boolean(hunt || frame.preview)
+    moment.replaceChildren()
+    if (after.hidden) after.after(notice)
+    else moment.before(notice)
     warning.textContent = status === 'blocked' ? 'Сохранение не читается. Игра идёт без записи, исходная партия сохранена.' :
       status === 'unavailable' ? 'Не удалось сохранить партию. Не закрывайте вкладку.' : ''
     warning.hidden = !warning.textContent
@@ -72,26 +102,38 @@ function play(game: ReturnType<typeof openGame>) {
       return
     }
 
-    const intro = frame.preview
-    document.title = 'Первая охота'
-    byId('chapter').textContent = intro ? 'Пролог  /  Зал суда' : 'Акт I  /  Завершён'
-    byId('cover-title').textContent = intro ? 'Первая охота' : 'Охота завершена'
-    byId('operations').replaceChildren(...(intro?.operations ?? []).map((op, i) => {
-      const item = document.createElement('span')
-      item.dataset.operation = op.id
-      item.textContent = 'Операция 0' + (i + 1) + ' · Закрыто'
-      return item
-    }))
-    byId('operations').hidden = !intro
-    byId('summary').textContent = intro ? '' :
-      frame.phase === 'receive' ? 'Впереди выбор адреса для получения средств. Здесь заканчивается первый эпизод.' :
-        'Эта партия уже прошла первую охоту. Её дальнейшие события выходят за пределы эпизода.'
-    byId('summary').hidden = Boolean(intro)
-    byId('continue').hidden = !intro
-    byId('new-game').hidden = Boolean(intro)
-    byId('continue').onclick = () => send({ type: 'continue' })
-    byId('new-game').onclick = () => confirmRestart(reset)
-    if (!intro) byId('cover-title').focus({ preventScroll: true })
+    if (frame.preview) {
+      document.title = 'Первая охота'
+      byId('chapter').textContent = 'Пролог  /  Зал суда'
+      byId('cover-title').textContent = 'Первая охота'
+      byId('operations').replaceChildren(...frame.preview.operations.map((op, i) => {
+        const item = document.createElement('span')
+        item.dataset.operation = op.id
+        item.textContent = 'Операция 0' + (i + 1) + ' · Закрыто'
+        return item
+      }))
+      byId('continue').onclick = () => send({ type: 'continue' })
+      if (revision) byId('continue').focus({ preventScroll: true })
+      return
+    }
+
+    document.title = chapterName(frame.phase)
+    byId('act-name').textContent = document.title
+    const proceed = () => send({ type: 'continue' })
+    function answer(index: number | null) {
+      if (index === null) send({ type: 'dispute', id: null })
+      else if (view.disputes[index]) send({ type: 'dispute', id: view.disputes[index].id })
+    }
+    function reveal(show: boolean) {
+      if (game.current().revision !== revision) return
+      moment.replaceChildren(trial(projectScene(view, show), reveal, answer, proceed))
+      moment.querySelector<HTMLElement>('[data-reveal]')?.focus()
+    }
+    moment.replaceChildren(frame.verdict
+      ? trial(frame, reveal, answer, proceed)
+      : trail(frame, events, option => send({ type: 'choose', option }), proceed))
+    window.scrollTo(0, 0)
+    moment.querySelector('h1')?.focus({ preventScroll: true })
   }
 
   render()
@@ -106,7 +148,7 @@ async function start() {
     play(openGame(data))
     byId('loading').hidden = true
   } catch {
-    cover.hidden = stage.hidden = true
+    after.hidden = cover.hidden = stage.hidden = true
     byId('load-message').textContent = 'Не удалось загрузить данные игры.'
     byId('retry').hidden = false
   }

@@ -1,0 +1,184 @@
+#after {
+  position:relative;
+  isolation:isolate;
+  min-height:100vh;
+  min-height:100dvh;
+  display:flex;
+  flex-direction:column;
+  --gutter:clamp(22px,6.6vw,130px);
+  --tint:linear-gradient(90deg,#060b13fa 0%,#0a101cbb 34%,transparent 84%),
+    linear-gradient(0deg,#080c16f0,transparent 87%);
+}
+#after::before,#after::after {
+  position:fixed;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+  content:"";
+}
+#after::before {
+  background:url("/hunt/art/desk.png") center/cover,url("/hunt/art/room.png") center/cover;
+}
+#after::after {background:var(--tint)}
+body:is([data-phase=dest],[data-phase=hide],[data-phase=key],[data-phase=cash],[data-phase=account]) #after {
+  --tint:linear-gradient(90deg,#050e19ed 3%,#0c152185 50%,#081527de 88%),linear-gradient(0deg,#050810e6,transparent 85%);
+}
+body:is([data-phase=defense],[data-phase=court],[data-phase=end]) #after {
+  --tint:linear-gradient(90deg,#070b15f0,#14141dd9 46%,#211924ad 90%),linear-gradient(0deg,#140e13cc,transparent);
+}
+#chapter-bar {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:clamp(10px,3.3vh,42px) var(--gutter) 0;
+  gap:12px;
+  color:var(--ember);
+  text-shadow:0 2px 6px #02050c;
+  font:14px/1.45 var(--ui);
+}
+#act-name {letter-spacing:.15em;text-transform:uppercase;white-space:pre-wrap}
+#new-game {
+  white-space:nowrap;
+  min-height:44px;
+  text-shadow:inherit;
+  color:#f2e5d4;
+  font-size:16px;
+}
+#new-game:hover {text-decoration:underline;text-underline-offset:6px}
+#after #notice {position:static;margin:6px var(--gutter) 0;max-width:42rem}
+#moment {flex:1;display:flex;flex-direction:column}
+.trail {
+  flex:1;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(280px,26vw);
+  align-items:center;
+  gap:7vw;
+  padding:clamp(32px,6vh,96px) var(--gutter) clamp(44px,8vh,128px);
+  text-shadow:0 2px 12px #02040c,0 1px 3px #02040c;
+}
+.trail-voice {
+  max-width:44rem;
+  animation:words-in .42s ease-out both;
+  overflow-wrap:anywhere;
+}
+.trail-name {
+  display:flex;
+  align-items:center;
+  gap:18px;
+  font:400 clamp(38px,3.9vw,74px)/1.1 var(--hand);
+  color:var(--ember);
+  margin-bottom:.34em;
+}
+.trail-name::after {
+  content:"";
+  width:clamp(52px,8vw,130px);
+  height:1px;
+  background:linear-gradient(90deg,#ebbc74,transparent);
+}
+.trail-title {
+  font:400 clamp(27px,2.75vw,49px)/1.3 var(--book);
+  outline:none;
+  text-wrap:balance;
+}
+body[data-phase=key] .trail-title {font-size:clamp(22px,2.1vw,39px);line-height:1.5}
+.trail-line {max-width:34em;margin-top:1em;font-size:clamp(17px,1.36vw,23px);line-height:1.6}
+.trail-options {margin-top:clamp(26px,4.5vh,55px);max-width:39rem}
+.trail-pick,.trail-next {
+  font:400 clamp(18px,1.45vw,26px)/1.35 var(--book);
+  display:flex;
+  align-items:center;
+  padding:16px 10px;
+  gap:clamp(14px,1.6vw,30px);
+  text-shadow:inherit;
+  color:#ffe7b8;
+}
+.trail-pick {
+  width:100%;
+  min-height:68px;
+  position:relative;
+  background:linear-gradient(90deg,#c8894112,transparent 90%);
+  border-top:1px solid #eab9754a;
+}
+.trail-pick:last-child {border-bottom:1px solid #eab9754a}
+.trail-pick::before {
+  content:"";
+  transform:rotate(45deg);
+  border:1px solid var(--ember);
+  width:9px;
+  height:9px;
+  flex:none;
+}
+.trail-pick small {
+  font:400 clamp(15px,1.1vw,18px)/1.4 var(--ui);
+  color:#eaedf0;
+  margin-top:5px;
+  display:block;
+}
+.trail-pick svg,.trail-next svg {width:38px;height:21px}
+.trail-pick svg {margin-left:auto;opacity:.6}
+.trail-pick:is(:hover,:focus-visible) {background:linear-gradient(90deg,#8c4e207a,transparent);color:white}
+.trail-pick:is(:hover,:focus-visible)::before {box-shadow:0 0 13px #e9a657a6;background:var(--ember)}
+.trail-pick:is(:hover,:focus-visible) svg {opacity:1}
+.trail-next {margin-top:20px;padding-left:0}
+.trail-next:hover {color:white}
+.known-address {margin-top:1.4em;font:17px/1.5 var(--ui);color:#e9ddc9}
+.sealed-pair {display:flex;gap:clamp(30px,6vw,80px);margin:clamp(22px,4vh,40px) 0}
+.sealed-pair p {font:16px/1.4 var(--ui);max-width:12em;text-align:center;text-wrap:balance}
+.sealed-mark {
+  display:grid;
+  place-content:center;
+  margin:0 auto 12px;
+  font-size:21px;
+  letter-spacing:.1em;
+  color:var(--ember);
+  width:84px;
+  aspect-ratio:1;
+  border-radius:100%;
+  background:#121d29cf;
+  border:1px solid #efc58188;
+  box-shadow:inset 0 0 0 6px #0d121ccc,inset 0 0 0 7px #e2bb8059;
+}
+.aqyl {
+  padding:18px 0;
+  align-self:center;
+  font:clamp(16px,1.25vw,21px)/1.45 var(--ui);
+  font-variant-numeric:tabular-nums;
+  color:#deedf6;
+}
+.aqyl h2 {display:flex;gap:14px;align-items:center;letter-spacing:.16em;font-size:23px;color:#99dbe8;margin-bottom:22px}
+.aqyl h2 span {font-size:14px;letter-spacing:.025em;color:#e9f1f7}
+.aqyl-gauge,.reserve {display:flex;align-items:baseline;justify-content:space-between;gap:7px;flex-wrap:wrap}
+.aqyl-gauge {margin-bottom:17px}
+.aqyl strong {font-weight:400}
+.aqyl-track {width:100%;height:3px;background:#b2d5e93d}
+.aqyl-level {display:block;height:100%;background:#ace5ef}
+.aqyl .changed strong,.aqyl strong.changed {color:var(--ember)}
+.aqyl .changed .aqyl-level {background:var(--ember)}
+.reserve {font-size:.95em;margin-top:9px}
+.aqyl .trial-ledger {margin-top:17px;color:#f1d7a8}
+.aqyl .trial-ledger[open] {max-height:44vh;overflow:auto;overscroll-behavior:contain;padding-right:10px}
+@media (max-width:840px) {
+  #after {--gutter:6vw}
+  #after::after {background:linear-gradient(0deg,#07101afb,#080e19af 63%,#080d1766),linear-gradient(90deg,#07091199,transparent)}
+  #act-name {font-size:12px;letter-spacing:.07em}
+  #new-game {font-size:14px}
+  .trail {grid-template-columns:minmax(0,1fr);gap:30px;align-content:center;padding-block:5vh 36px}
+  .trail-voice,.aqyl {margin:auto;width:min(100%,580px)}
+  .trail-line {font-size:17px}
+  .trail-pick {padding:13px 4px;gap:14px}
+  .trail-pick svg {width:25px}
+  .trail-pick small {font-size:15px}
+  .aqyl {border-top:1px solid #acddff63}
+  .aqyl .trial-ledger[open] {max-height:none}
+  .sealed-pair p {font-size:14px}
+}
+@media (max-width:380px),(max-height:490px) {
+  .trail {padding-block:22px 32px}
+  .trail-name {font-size:32px}
+  .trail-title {font-size:24px}
+  .trail-pick {font-size:17px}
+  .trail-pick svg {display:none}
+  .trail-options {margin-top:20px}
+  .sealed-mark {width:60px;font-size:16px}
+  .trail-line {font-size:16px}
+}

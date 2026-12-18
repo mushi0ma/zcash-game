@@ -7,6 +7,8 @@
 <link rel="stylesheet" href="./src/web/hunt/scene.css">
 <link rel="stylesheet" href="./src/web/hunt/paper.css">
 <link rel="stylesheet" href="./src/web/hunt/episode.css">
+<link rel="stylesheet" href="./src/web/trail.css">
+<link rel="stylesheet" href="./src/web/trial.css">
 </head>
 <body>
 <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -74,12 +76,17 @@
   <p id="chapter"></p>
   <h1 id="cover-title" tabindex="-1"></h1>
   <div id="operations"></div>
-  <p id="summary"></p>
   <button id="continue">Начать охоту <svg aria-hidden="true"><use href="#arrow"/></svg></button>
-  <button id="new-game" hidden>Начать заново</button>
   <p class="source">Сохранённая расшифровка · тестовая сеть</p>
  </div>
 </section>
+<main id="after" hidden>
+ <header id="chapter-bar">
+  <span id="act-name"></span>
+  <button id="new-game">Начать заново</button>
+ </header>
+ <div id="moment"></div>
+</main>
 <aside id="notice" aria-live="polite">
  <p id="save-status" hidden></p>
  <p id="feedback" hidden></p>
