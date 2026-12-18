@@ -1,3 +1,57 @@
+import type { GameState, SceneView } from '../game/engine.ts'
+
+type Decision = NonNullable<SceneView['decision']>
+type EnglishQuestions = {
+  [K in Decision['id']]: {
+    question: string
+    options: Record<NonNullable<GameState['choices'][K]>, string>
+  }
+}
+
+const englishQuestions = {
+  receive: {
+    question: 'Where should the second victim send the money?',
+    options: { same: 'Same address', fresh: 'New address' },
+  },
+  dest: {
+    question: 'How will you cash out?',
+    options: { drop: 'Use a money mule', exchange: 'Use my exchange account' },
+  },
+  hide: {
+    question: 'What will you do with the money?',
+    options: {
+      public: 'Send a transparent payment now',
+      together: 'Shield both amounts in one transaction',
+      separate: 'Shield each amount separately',
+    },
+  },
+  key: {
+    question: 'Your accomplice wants a viewing key.',
+    options: {
+      full: 'Give him the full viewing key',
+      incoming: 'Give him the incoming viewing key',
+      refuse: 'Refuse',
+    },
+  },
+  account: {
+    question: 'You can’t revoke the key. Open a new account?',
+    options: { stay: 'Keep the old account', move: 'Move everything to a new account' },
+  },
+  cash: {
+    question: 'How will you withdraw the money?',
+    options: { now: 'All at once', later: 'In different amounts over several weeks' },
+  },
+} satisfies EnglishQuestions
+
+export function decisionLabels(decision: Decision, language: Language) {
+  const translation = language === 'en' ? englishQuestions[decision.id] : undefined
+  const labels: Readonly<Record<string, string>> | undefined = translation?.options
+  return {
+    question: translation?.question ?? decision.question,
+    option: (item: Decision['options'][number]) => labels?.[item.id] ?? item.text,
+  }
+}
+
 const ru = {
   title: 'Первая охота',
   chapter: 'Пролог  /  Зал суда',
@@ -28,7 +82,7 @@ export const intro = {
     start: 'Start the hunt',
     source: 'Previously decrypted data · Zcash testnet',
     language: 'Language',
-    coverage: 'The story continues in Russian after the first AQYL screen.',
+    coverage: 'The story switches to Russian when your defense begins.',
     temporary: 'Language resets on reload.',
     blocked: 'Could not read your saved game. You can play without saving. Your original save is intact.',
     unavailable: 'Could not save your game. Keep this tab open.',

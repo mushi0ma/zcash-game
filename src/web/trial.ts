@@ -23,7 +23,7 @@ const caseLabels = {
   },
 }
 
-// У заявления нет ID источника. До выбора канала в деле AQYL встречаются два его вида.
+// До защиты в публичном деле AQYL два вида заявлений без ID источника.
 const claimSources = new Map([['Заявление потерпевшего', 'Victim’s statement'], ['Данные биржи', 'Exchange records']])
 
 function reasonText(reason: Graph['links'][number]['reasons'][number], language: Language) {
@@ -165,14 +165,26 @@ function defense(frame: SceneView, name: Name, onAnswer: Answer, draft: Draft) {
   return paper
 }
 
-export function promiseNote(pact: NonNullable<SceneView['pact']>) {
-  const episode = pact.target === 'target1' ? 'Марата' : 'Тимура'
-  const text = {
+const promiseText = {
+  ru: {
+    target1: 'Дело Марата',
+    target2: 'Дело Тимура',
     pending: 'Вы обещали показать поступления. Подойдёт любой из двух ключей. Отказ нарушит обещание.',
     kept: 'Вы сдержали слово. Показания за это поручение не усилились.',
     broken: 'Вы нарушили обещание. Дамир дал более весомые показания.',
-  }
-  const result = node('p', 'trial-trust', 'Дело ' + episode + ' · ' + text[pact.status])
+  },
+  en: {
+    target1: 'Marat’s case',
+    target2: 'Timur’s case',
+    pending: 'You promised to show Damir incoming payments. Either viewing key will do. Refusing will break your promise.',
+    kept: 'You kept your word. This favor didn’t add weight to Damir’s testimony.',
+    broken: 'You broke your promise. Damir’s testimony now carries more weight.',
+  },
+}
+
+export function promiseNote(pact: NonNullable<SceneView['pact']>, language: Language = 'ru') {
+  const text = promiseText[language]
+  const result = node('p', 'trial-trust', text[pact.target] + ' · ' + text[pact.status])
   result.dataset.promise = pact.status
   return result
 }

@@ -3,7 +3,6 @@ import { loadData } from './data.ts'
 import { intro, readLanguage, saveLanguage, type Language } from './i18n.ts'
 import { openGame } from './game-save.ts'
 import { turning } from './turning.ts'
-import { turningText } from './turning-text.ts'
 import { huntText } from './hunt/text.ts'
 import { messages } from './hunt/letter.ts'
 import { trial } from './trial.ts'
@@ -72,8 +71,6 @@ function play(game: ReturnType<typeof openGame>) {
     game.reset()
     render()
   }
-
-  byId('new-game').onclick = () => confirmRestart(reset)
 
   // Второе касание может прийти уже в другую сцену, в том числе после закрытия dialog.
   let previous: { x: number; y: number; at: number; phase: string | undefined } | undefined
@@ -145,7 +142,7 @@ function play(game: ReturnType<typeof openGame>) {
       showWarning(intro[locale])
       feedback.textContent = error?.[locale] ?? response(events, locale)
     }
-    setSceneLanguage(hunt || frame.preview || turn ? language : 'ru')
+    setSceneLanguage(frame.verdict ? 'ru' : language)
     feedback.hidden = !feedback.textContent
 
     if (hunt && (frame.target?.id === 'target1' || frame.target?.id === 'target2')) {
@@ -185,12 +182,19 @@ function play(game: ReturnType<typeof openGame>) {
       return
     }
 
+    function chapter(locale: Language) {
+      document.title = chapterName(frame.phase, locale)
+      byId('act-name').textContent = document.title
+      const restart = byId('new-game')
+      restart.textContent = huntText[locale].restart
+      restart.onclick = () => confirmRestart(reset, locale)
+    }
+
     const proceed = () => send({ type: 'continue' })
     const choose = (option: string) => send({ type: 'choose', option })
     if (turn) {
       const draw = () => {
-        document.title = language === 'ru' ? chapterName(frame.phase)
-          : frame.phase === 'dest' ? 'Act II  /  ' + turningText.en.dest : 'Act I  /  The Hunter'
+        document.title = chapterName(frame.phase, language)
         const scene = turning(frame, {
           language, choose, next: proceed, restart: () => confirmRestart(reset, language),
           mountLanguage: panel => languagePicker(panel, () => {
@@ -202,9 +206,25 @@ function play(game: ReturnType<typeof openGame>) {
         return scene
       }
       draw()
+    } else if (!frame.verdict) {
+      const draw = () => {
+        setSceneLanguage(language)
+        chapter(language)
+        const ledger = moment.querySelector<HTMLDetailsElement>('.trial-ledger')
+        const scroll = ledger?.open ? ledger.scrollTop : null
+        const scene = trail(frame, events, choose, language)
+        moment.replaceChildren(scene)
+        const file = scene.querySelector<HTMLDetailsElement>('.trial-ledger')
+        if (file && scroll !== null) {
+          file.open = true
+          file.scrollTop = scroll
+        }
+      }
+      languagePicker(byId('chapter-bar'), draw)
+      draw()
     } else {
-      document.title = chapterName(frame.phase)
-      byId('act-name').textContent = document.title
+      picker.remove()
+      chapter('ru')
       function answer(index: number | null) {
         if (index === null) send({ type: 'dispute', id: null })
         else if (view.disputes[index]) send({ type: 'dispute', id: view.disputes[index].id })
@@ -215,8 +235,7 @@ function play(game: ReturnType<typeof openGame>) {
         moment.replaceChildren(trial(projectScene(view, show), reveal, answer, proceed, draft))
         moment.querySelector<HTMLElement>('[data-reveal]')?.focus()
       }
-      if (frame.verdict) moment.replaceChildren(trial(frame, reveal, answer, proceed, draft))
-      else moment.replaceChildren(trail(frame, events, choose))
+      moment.replaceChildren(trial(frame, reveal, answer, proceed, draft))
     }
     window.scrollTo(0, 0)
     moment.querySelector('h1')?.focus({ preventScroll: true })
