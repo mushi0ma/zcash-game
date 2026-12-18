@@ -14,7 +14,7 @@ export function chapterName(phase: SceneView['phase'], language: Language) {
   switch (phase) {
     case 'dest': case 'hide': return turningText[language].actII + '  /  ' + turningText[language].dest
     case 'key': case 'account': case 'cash': return language === 'en' ? 'Act III  /  The Viewing Key' : 'Акт III  /  Ключ просмотра'
-    case 'defense': case 'court': case 'end': return 'Акт IV  /  Суд'
+    case 'defense': case 'court': case 'end': return language === 'en' ? 'Act IV  /  The Trial' : 'Акт IV  /  Суд'
     default: return language === 'en' ? 'Act I  /  The Hunter' : 'Акт I  /  Охотник'
   }
 }

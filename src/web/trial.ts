@@ -1,8 +1,9 @@
 import type { SceneView } from '../game/engine.ts'
 import { icon, node } from './elements.ts'
 import { money } from './hunt/letter.ts'
-import { huntText } from './hunt/text.ts'
-import type { Language } from './i18n.ts'
+import { lessonLabel, type Language } from './i18n.ts'
+import { chargeNames, endings, evidenceLabel, memoTranslations, trialText } from './trial-text.ts'
+import { turningText } from './turning-text.ts'
 
 type Verdict = NonNullable<SceneView['verdict']>
 type Graph = SceneView['graph']
@@ -23,29 +24,6 @@ const caseLabels = {
   },
 }
 
-// До защиты в публичном деле AQYL два вида заявлений без ID источника.
-const claimSources = new Map([['Заявление потерпевшего', 'Victim’s statement'], ['Данные биржи', 'Exchange records']])
-
-function reasonText(reason: Graph['links'][number]['reasons'][number], language: Language) {
-  if (language === 'ru') return reason.text
-  switch (reason.rule) {
-    case 'claim': return claimSources.get(reason.text) ?? reason.text
-    case 'common-input': return huntText.en.reason
-    case 'amount-match': return 'Similar amounts entered and left the shielded pool'
-    case 'viewing-key': return 'Viewing key'
-  }
-}
-const status = { proven: 'Доказано', suspected: 'Подозрение', none: 'Не доказано' }
-const response = {
-  ok: 'Возражение ослабило улику.',
-  weak: 'Возражение почти не повлияло на улику.',
-  caught: 'Ключ опроверг ваши слова. Суд увеличил срок.',
-}
-const plural = new Intl.PluralRules('ru')
-function years(n: number) {
-  const form = plural.select(n)
-  return n + ' ' + (form === 'one' ? 'год' : form === 'few' ? 'года' : 'лет')
-}
 const pct = (n: number) => Math.round(n * 100) + '%'
 
 function names({ graph, addressNumbers }: SceneView, language: Language = 'ru') {
@@ -65,15 +43,16 @@ function names({ graph, addressNumbers }: SceneView, language: Language = 'ru') 
 
 type Name = ReturnType<typeof names>
 
-function materials(frame: SceneView, name: Name, onReveal: (show: boolean) => void) {
+function materials(frame: SceneView, name: Name, onReveal: (show: boolean) => void, language: Language) {
+  const text = trialText[language]
   const { graph } = frame
   const box = node('section', 'trial-record')
   if (frame.account === 'move') {
-    box.append(node('p', 'trial-trust', 'Ключ Дамира открывает только прежний счёт.'))
+    box.append(node('p', 'trial-trust', text.previous))
   }
   if (frame.canReveal) {
     const opened = frame.mode === 'revealed'
-    const reveal = node('button', 'trial-key', icon('folder'), opened ? 'Скрыть данные ключа' : 'Сравнить с данными ключа')
+    const reveal = node('button', 'trial-key', icon('folder'), opened ? text.hide : text.compare)
     reveal.dataset.reveal = opened ? 'on' : 'off'
     reveal.setAttribute('aria-pressed', String(opened))
     reveal.onclick = () => onReveal(!opened)
@@ -81,12 +60,20 @@ function materials(frame: SceneView, name: Name, onReveal: (show: boolean) => vo
   }
   for (const payment of graph.payments) {
     if (payment.memo) {
-      const memo = node('blockquote', '', payment.memo)
-      memo.dataset.memo = ''
+      const original = node('span', '', payment.memo)
+      original.dataset.memo = ''
+      original.lang = 'ru'
+      const memo = node('blockquote', '', original)
+      const translation = language === 'en' && memoTranslations.get(payment.memo)
+      if (translation) {
+        const note = node('small', '', 'Translation · ' + translation)
+        note.dataset.translation = ''
+        memo.append(note)
+      }
       box.append(memo)
     }
   }
-  box.append(ledger(frame, 'ru', name))
+  box.append(ledger(frame, language, name))
   return box
 }
 
@@ -103,7 +90,7 @@ export function ledger(frame: SceneView, language: Language = 'ru', name = names
     list.append(node('p', '', description, node('small', '', source + ' · ' + money(payment.value, language))))
   }
   for (const link of graph.links) {
-    const reasons = link.reasons.map(r => reasonText(r, language) + (r.disputed ? text.disputed : '')).join(' · ')
+    const reasons = link.reasons.map(r => evidenceLabel(r.text, language) + (r.disputed ? text.disputed : '')).join(' · ')
     list.append(node('p', '', name(link.a) + ' ↔ ' + name(link.b),
       node('small', '', text.link + ' · ' + pct(link.confidence) + ' · ' + reasons)))
   }
@@ -113,11 +100,12 @@ export function ledger(frame: SceneView, language: Language = 'ru', name = names
   return list
 }
 
-function charges(verdict: Verdict, graph: Graph, name: Name) {
-  const list = node('section', 'trial-charges', node('h2', '', 'Позиция обвинения'))
+function charges(verdict: Verdict, graph: Graph, name: Name, language: Language) {
+  const text = trialText[language]
+  const list = node('section', 'trial-charges', node('h2', '', text.charges))
   for (const charge of verdict.charges) {
-    const description = node('span', '', charge.name,
-      node('small', '', status[charge.status] + ' · ' + pct(charge.confidence)))
+    const description = node('span', '', language === 'en' ? chargeNames[charge.id] : charge.name,
+      node('small', '', text.status[charge.status] + ' · ' + pct(charge.confidence)))
     if (!charge.edges.length) {
       list.append(node('p', '', description))
       continue
@@ -132,10 +120,11 @@ function charges(verdict: Verdict, graph: Graph, name: Name) {
   return list
 }
 
-function defense(frame: SceneView, name: Name, onAnswer: Answer, draft: Draft) {
-  const paper = node('section', 'trial-paper', node('h2', '', 'Ваш ответ'),
-    node('p', 'trial-explain', 'Можно оспорить одну улику или промолчать.'))
-  const plead = node('button', 'trial-submit', 'Подтвердить ответ', icon('arrow'))
+function defense(frame: SceneView, name: Name, onAnswer: Answer, draft: Draft, language: Language) {
+  const copy = trialText[language]
+  const paper = node('section', 'trial-paper', node('h2', '', copy.answer),
+    node('p', 'trial-explain', copy.explain))
+  const plead = node('button', 'trial-submit', copy.submit, icon('arrow'))
   plead.dataset.plead = ''
   plead.disabled = true
   function choice(index: number | null, text: string, detail: string) {
@@ -150,7 +139,7 @@ function defense(frame: SceneView, name: Name, onAnswer: Answer, draft: Draft) {
       paper.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false')
       option.setAttribute('aria-pressed', 'true')
       plead.disabled = false
-      plead.replaceChildren(index === null ? 'Подтвердить молчание' : 'Оспорить улику № ' + number, icon('arrow'))
+      plead.replaceChildren(index === null ? copy.confirmSilence : copy.challenge + number, icon('arrow'))
       plead.onclick = () => onAnswer(index)
     }
     option.onclick = select
@@ -158,9 +147,9 @@ function defense(frame: SceneView, name: Name, onAnswer: Answer, draft: Draft) {
     if (draft.index === index) select()
   }
   for (const { index, text, pair } of frame.disputes) {
-    choice(index, text, pair ? pair.map(name).join(' ↔ ') : 'Связь скрыта в этой версии дела')
+    choice(index, evidenceLabel(text, language), pair ? pair.map(name).join(' ↔ ') : copy.hidden)
   }
-  choice(null, 'Промолчать', '')
+  choice(null, copy.silence, '')
   paper.append(plead)
   return paper
 }
@@ -189,71 +178,73 @@ export function promiseNote(pact: NonNullable<SceneView['pact']>, language: Lang
   return result
 }
 
-function lessons(frame: SceneView, baseline: number) {
-  const paper = node('section', 'trial-paper', node('h2', '', 'Разбор дела'),
-    node('p', '', 'Без возражения при тех же письмах и решениях срок составил бы ' + years(baseline) + '.'))
+function lessons(frame: SceneView, baseline: number, language: Language) {
+  const text = trialText[language]
+  const paper = node('section', 'trial-paper', node('h2', '', text.review),
+    node('p', '', text.baseline(baseline)))
   if (!frame.lessons.length) {
-    paper.append(node('p', 'trial-lesson', 'С этими письмами другие решения не сократили бы этот срок.'))
+    paper.append(node('p', 'trial-lesson', text.empty))
   } else {
     for (const lesson of frame.lessons) {
-      const picks = lesson.decisions.map(d => '«' + d.label + '»').join(' и ')
+      const picks = lesson.decisions.map(d => lessonLabel(d, language))
       const limit = baseline - lesson.yearsSaved
-      paper.append(node('p', 'trial-lesson', 'Другой выбор вместо ' + picks + ' мог сократить срок без возражения ',
-        node('strong', '', 'до ' + limit + ' г.')))
+      paper.append(node('p', 'trial-lesson', text.alternative(picks),
+        node('strong', '', text.limit(limit))))
     }
   }
   return paper
 }
 
-export function trial(frame: SceneView, onReveal: (show: boolean) => void, onAnswer: Answer, onContinue: () => void, draft: Draft): HTMLElement {
+export function trial(frame: SceneView, onReveal: (show: boolean) => void, onAnswer: Answer, onContinue: () => void, draft: Draft, language: Language): HTMLElement {
+  const text = trialText[language]
   const verdict = frame.verdict
   if (!verdict) throw new Error('Для заседания нужны материалы обвинения.')
   const deciding = frame.phase === 'defense'
-  const title = node('h1', '', deciding ? 'Защита' : 'Приговор')
+  const title = node('h1', '', deciding ? text.defense : text.verdict)
   title.tabIndex = -1
   const record = node('div', 'trial-main', title)
   const scene = node('article', 'trial', record)
   if (frame.delegated.length) {
-    const victims = frame.delegated.map(v => v === 'target1' ? 'Марат' : 'Тимур')
-    const handoff = node('p', 'trial-trust', 'Дела Дамира · ' + victims.join(', ') + '.')
-    if (frame.delegated.length > Number(!!frame.pact)) handoff.append(' Поручение без условий усилило его показания.')
+    const victims = frame.delegated.map(v => caseLabels[language].people.get(v))
+    const handoff = node('p', 'trial-trust', text.handoff + victims.join(', ') + '.')
+    if (frame.delegated.length > Number(!!frame.pact)) handoff.append(text.testimony)
     handoff.dataset.delegated = ''
     record.append(handoff)
-    if (frame.pact) record.append(promiseNote(frame.pact))
+    if (frame.pact) record.append(promiseNote(frame.pact, language))
   }
-  const name = names(frame)
+  const name = names(frame, language)
   if (deciding) {
-    record.append(node('p', 'trial-lead', 'Обвинение просит ' + years(verdict.years) + '.'),
-      node('p', 'trial-trust', 'Доверие Дамира · ' + frame.trust + ' из 100'))
-    scene.append(defense(frame, name, onAnswer, draft))
+    record.append(node('p', 'trial-lead', text.demand(verdict.years)),
+      node('p', 'trial-trust', turningText[language].trust(frame.trust)))
+    scene.append(defense(frame, name, onAnswer, draft, language))
   } else {
-    const term = node('strong', '', years(verdict.years))
+    const term = node('strong', '', text.years(verdict.years))
     term.dataset.years = String(verdict.years)
-    const kept = node('strong', '', money(verdict.money.kept))
+    const kept = node('strong', '', money(verdict.money.kept, language))
     kept.dataset.kept = String(verdict.money.kept)
-    record.append(node('div', 'trial-totals', node('p', '', 'Срок', term), node('p', '', 'Осталось', kept)),
-      node('p', 'trial-lead', verdict.disputeResult ? response[verdict.disputeResult] : 'Вы не оспаривали улики.'))
-    if (verdict.money.found) record.append(node('p', '', 'Деньги нашли и изъяли.'))
+    record.append(node('div', 'trial-totals', node('p', '', text.term, term), node('p', '', text.kept, kept)),
+      node('p', 'trial-lead', verdict.disputeResult ? text.response[verdict.disputeResult] : text.silent))
+    if (verdict.money.found) record.append(node('p', '', text.found))
     if (frame.phase === 'end' && frame.yearsWithoutDispute !== null && frame.endingText) {
-      const line = node('p', 'trial-ending', frame.endingText)
+      const line = node('p', 'trial-ending', language === 'en' ? endings[verdict.ending] : frame.endingText)
       line.dataset.ending = verdict.ending
       record.append(line)
-      scene.append(lessons(frame, frame.yearsWithoutDispute))
+      scene.append(lessons(frame, frame.yearsWithoutDispute, language))
     } else if (frame.canContinue) {
-      const next = node('button', 'trial-next', 'Разбор дела', icon('arrow'))
+      const next = node('button', 'trial-next', text.review, icon('arrow'))
       next.dataset.next = ''
       next.onclick = onContinue
       record.append(next)
     }
   }
-  const points = charges(verdict, frame.graph, name)
+  const points = charges(verdict, frame.graph, name, language)
   if (frame.phase === 'court') {
-    scene.append(node('section', 'trial-paper', node('h2', '', 'Итог по делу'),
-      node('p', '', 'Получено от жертв · ' + money(verdict.money.stolen)),
-      node('p', '', 'Выведено · ' + money(verdict.money.out)), points))
+    scene.append(node('section', 'trial-paper', node('h2', '', text.summary),
+      node('p', '', text.stolen + money(verdict.money.stolen, language)),
+      node('p', '', text.out + money(verdict.money.out, language)), points))
   } else {
     record.append(points)
   }
-  record.append(materials(frame, name, onReveal))
+  record.append(materials(frame, name, onReveal, language))
   return scene
 }

@@ -135,8 +135,9 @@ export async function verifyHunt({ page, open }, requireThat) {
   return { actions: 7, duplicateBlocked: true, triesAfterLinks: 3, restored: ['hunt:target1', 'hunt:target2', 'receive'] }
 }
 
-export async function verifyEnglishScreen(page, requireThat) {
-  const visible = await page.locator('body').innerText()
+export async function verifyEnglishScreen(page, requireThat, originalMemos = []) {
+  let visible = await page.locator('body').innerText()
+  for (const memo of originalMemos) visible = visible.replace(memo, '')
   const labels = await page.evaluate(() => Array.from(document.querySelectorAll('[title],[aria-label],[aria-valuetext],[alt]'))
     .filter(el => el.getClientRects().length && el.lang !== 'ru')
     .flatMap(el => ['title', 'aria-label', 'aria-valuetext', 'alt'].map(name => el.getAttribute(name))).join(' '))
