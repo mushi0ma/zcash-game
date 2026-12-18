@@ -117,7 +117,7 @@ function navigation(root: HTMLElement, scene: HTMLElement, frame: SceneView, res
   const tools = node('div', 'turn-tools', menu, help)
   if (frame.phase === 'dest') {
     tools.append(button('case', () => {
-      const file = ledger(frame.graph)
+      const file = ledger(frame)
       file.open = true
       open('AQYL', file)
     }, icon('folder'), 'Дело'))

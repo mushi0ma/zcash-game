@@ -1,22 +1,43 @@
 const saveKey = 'zcash-game-save-v2'
+const desktop = { width: 1440, height: 900 }
+const phone = { width: 390, height: 844 }
 
 export function choiceChecks(requireThat) {
   const trial = ['Приём средств', 'Скрыть текст', 'Цель 3', 'AQYL', 'Дело', 'Защита', 'Молчание', 'Разбор']
+  const pacts = [
+    { key: 'full', pledgeTarget: 1, trust: 95, weight: 60 },
+    { key: 'incoming', pledgeTarget: 2, trust: 60, weight: 60 },
+    { key: 'refuse', pledgeTarget: 1, trust: 0, weight: 100 },
+  ]
   return [
     ['V9-pattern', ['Чистый старт', 'Марат', 'Образец', 'Тимур', 'Две связи', 'Образец', ...trial],
       context => play(context, requireThat, false)],
     ['V9-delegate', ['Чистый старт', 'Отмена поручения', 'Передать оба дела', 'Восстановление', ...trial],
       context => play(context, requireThat, true)],
+    ...pacts.map(route => ['V9-pact-' + route.key,
+      ['Чистый старт', 'Выйти из разговора', 'Escape', 'Дать слово на цели ' + route.pledgeTarget,
+        'Обычное поручение на другой цели', 'Восстановление', route.key, 'Доверие', 'Показания', 'Приговор', 'Разбор'],
+      context => pact(context, requireThat, route)]),
+    ...['handoff', 'pattern'].map(action => ['V9-touch-' + action,
+      ['Чистый старт', 'Марат', 'Тимур', action, 'Двойное касание', 'Приём средств', 'Выбор адреса'],
+      context => touch(context, requireThat, action), { mobile: true }]),
   ]
 }
 
-async function play({ page, open, read }, requireThat, delegated) {
+async function start({ page, open }, requireThat, viewport) {
   const q = selector => page.locator(selector)
   const click = selector => q(selector).click()
   const scene = selector => q('#moment').locator(selector)
   const save = () => page.evaluate(key => localStorage.getItem(key), saveKey)
   const phase = async name => {
     requireThat(await q('body').getAttribute('data-phase') === name, 'V9 ожидал фазу ' + name + '.')
+    if (['prologue', 'hunt:target1', 'hunt:target2', 'receive', 'hunt:target3', 'dest', 'hide'].includes(name)) {
+      requireThat(!await q('[data-promise]').count(), 'Результат обещания появился до вопроса о ключе в ' + name + '.')
+    }
+    if (name !== 'hunt:target1' && name !== 'hunt:target2') {
+      requireThat(!await q('#call').isVisible() && !await q('[data-negotiate],[data-pact],[data-unconditional],[data-handoff]').count(),
+        'Разговор с Дамиром остался доступен вне охоты в ' + name + '.')
+    }
     requireThat(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       'Появилась горизонтальная прокрутка в ' + name + '.')
   }
@@ -28,12 +49,30 @@ async function play({ page, open, read }, requireThat, delegated) {
     requireThat(await save() === prior, 'Загрузка партии изменила журнал.')
   }
 
-  await page.setViewportSize(delegated ? { width: 390, height: 844 } : { width: 1440, height: 900 })
+  await page.setViewportSize(viewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await open('index.html')
   await q('#continue').waitFor()
   requireThat(await save() === null, 'V9 должен начинаться без сохранения.')
+  await phase('prologue')
   await click('#continue')
+  return { q, click, scene, save, phase, reload }
+}
+
+function countWrites(page) {
+  return page.evaluateHandle(key => {
+    let count = 0
+    const write = Storage.prototype.setItem
+    Storage.prototype.setItem = function (name, value) {
+      if (this === localStorage && name === key) count++
+      return write.call(this, name, value)
+    }
+    return () => count
+  }, saveKey)
+}
+
+async function play({ page, open, read }, requireThat, delegated) {
+  const { q, click, scene, save, phase, reload } = await start({ page, open }, requireThat, delegated ? phone : desktop)
 
   async function guidedStep(action) {
     const prior = await save()
@@ -72,15 +111,7 @@ async function play({ page, open, read }, requireThat, delegated) {
   const expected = delegated ? 'continue,delegate,delegate' : 'continue,pattern,link,open,link,pattern'
   requireThat(moves.join() === expected, 'Маршрут охоты зациклился, пропустил необходимый шаг или отправил лишнее письмо.')
 
-  const writes = await page.evaluateHandle(key => {
-    let count = 0
-    const write = Storage.prototype.setItem
-    Storage.prototype.setItem = function (name, value) {
-      if (this === localStorage && name === key) count++
-      return write.call(this, name, value)
-    }
-    return () => count
-  }, saveKey)
+  const writes = await countWrites(page)
 
   const panels = []
   async function capturePanel() {
@@ -130,6 +161,7 @@ async function play({ page, open, read }, requireThat, delegated) {
   await writes.dispose()
   for (const choice of ['drop', 'separate', 'refuse', 'later']) await scene('[data-choice=' + choice + ']').click()
   await reload('defense')
+  requireThat(!await q('[data-promise]').count(), 'Игра приписала обещание без переговоров.')
   const evidence = await scene('[data-dispute]').allInnerTexts()
   for (const label of ['Переписка с первой жертвой', 'Переписка со второй жертвой']) {
     requireThat(evidence.some(text => text.includes(label)) === !delegated,
@@ -152,4 +184,159 @@ async function play({ page, open, read }, requireThat, delegated) {
   requireThat(notes.length === 2 && panels.every(html => closed.every(token => !html.includes(token))),
     'Подсказка, меню или материалы AQYL преждевременно раскрыли сведения из ключа.')
   return { openingMoves: moves.length, delegated, restored: ['hunt:target2', 'receive', 'defense', 'end'] }
+}
+
+async function pact({ page, open }, requireThat, route) {
+  const { key, pledgeTarget, trust, weight } = route
+  const { q, click, scene, save, phase, reload } = await start({ page, open }, requireThat, key === 'full' ? desktop : phone)
+  const panel = selector => q('dialog[open]').locator(selector)
+  const choose = answer => scene('[data-choice=' + answer + ']').click()
+
+  async function call(target) {
+    const offer = target === pledgeTarget
+    const available = target <= pledgeTarget
+    const before = await save()
+    const writes = await countWrites(page)
+    await q('#call').press('Enter')
+    requireThat(await panel('[data-unconditional]').isVisible() && !await panel('[data-pact],[data-handoff]').count(),
+      'Первый экран разговора должен предлагать варианты без подтверждения хода.')
+    requireThat(await panel('[data-negotiate]').count() === Number(available),
+      'Дать слово можно один раз, на любой из двух целей.')
+    await panel('[data-leave]').click()
+    requireThat(!await q('dialog[open]').count() && await q('#investigate').isVisible(),
+      'После отказа от разговора нельзя вернуться к расследованию.')
+
+    const confirm = panel(offer ? '[data-pact]' : '[data-handoff]')
+    async function preview() {
+      await click('#call')
+      await panel(offer ? '[data-negotiate]' : '[data-unconditional]').click()
+      requireThat(await confirm.isVisible() && (offer ? /ключ/i : /показани/i).test(await q('dialog[open]').innerText()),
+        'До подтверждения разговора должны быть видны условия и последствия.')
+    }
+
+    await preview()
+    await page.keyboard.press('Escape')
+    await q('dialog[open]').waitFor({ state: 'detached' })
+    await preview()
+    requireThat(await save() === before && await writes.evaluate(count => count()) === 0,
+      'Просмотр, выход или Escape засчитались как договорённость.')
+    await confirm.click()
+    requireThat(await writes.evaluate(count => count()) === 1, 'Подтверждённое поручение должно записать ровно один ход.')
+    await writes.dispose()
+  }
+
+  await phase('hunt:target1')
+  await call(1)
+  await reload('hunt:target2')
+  await call(2)
+  await reload('receive')
+  const expected = pledgeTarget === 1 ? [['continue'], ['pact'], ['delegate']] : [['continue'], ['delegate'], ['pact']]
+  const game = JSON.parse(await save())
+  requireThat(game.version === 2 && JSON.stringify(game.actions) === JSON.stringify(expected),
+    'В v2 должно сохраниться одно обещание и одно обычное поручение без писем.')
+
+  await choose('fresh')
+  await phase('hunt:target3')
+  await scene('[data-next]').click()
+  await phase('dest')
+  await choose('drop')
+  await phase('hide')
+  await choose('separate')
+  const result = key === 'refuse' ? 'broken' : 'kept'
+  async function promise(name, state = result) {
+    await reload(name)
+    const marker = scene('[data-promise=' + state + ']')
+    const victim = pledgeTarget === 1 ? 'Марата' : 'Тимура'
+    requireThat(await scene('[data-promise]').count() === 1 && await marker.isVisible() && (await marker.innerText()).includes(victim),
+      'После восстановления в ' + name + ' ожидалось состояние обещания ' + state + '.')
+  }
+
+  await promise('key', 'pending')
+  requireThat(await scene('[data-choice]:visible:enabled').count() === 3,
+    'Обещание не должно запрещать отказ или ограничивать выбор ключа.')
+  await choose(key)
+  if (key === 'full') {
+    await promise('account')
+    await choose('stay')
+  }
+  await promise('cash')
+  await choose('later')
+  await promise('defense')
+  requireThat((await scene('.trial-main').innerText()).includes('Доверие Дамира · ' + trust + ' из 100'),
+    'После ответа по ключу и восстановления неверно посчитано доверие Дамира.')
+  requireThat(!await scene('[data-dispute]').filter({ hasText: 'Переписка' }).count()
+    && await scene('[data-dispute]').filter({ hasText: 'Показания сообщника' }).isVisible(),
+    'В суде после двух поручений должны остаться показания Дамира без переписки игрока.')
+  const ledger = scene('.trial-ledger')
+  await ledger.locator('summary').click()
+  const testimony = ledger.locator('p').filter({ hasText: 'Показания сообщника' })
+  requireThat(await testimony.isVisible() && (await testimony.innerText()).includes(weight + '%'),
+    'В материалах дела вес показаний Дамира не соответствует ответу по ключу.')
+  await scene('[data-dispute=silent]').click()
+  await scene('[data-plead]').click()
+  await promise('court')
+  await scene('[data-next]').click()
+  await promise('end')
+  requireThat(await scene('[data-ending]').isVisible(), 'После переговоров не показан итог дела.')
+  return { target: pledgeTarget, promise: result, trust, testimonyPercent: weight }
+}
+
+async function touch({ page, open }, requireThat, action) {
+  const { q, phase, save } = await start({ page, open }, requireThat, { width: 320, height: 568 })
+  const tap = selector => q(selector).tap()
+  async function clue() {
+    await tap('#investigate')
+    await tap('[data-guide]')
+    await tap('[data-lead]')
+  }
+  await clue()
+  await tap('[data-pattern]')
+  await phase('hunt:target2')
+  if (action === 'handoff') {
+    await tap('#investigate')
+    await tap('[data-delegate]')
+  } else {
+    for (const step of ['confirm', 'open', 'confirm']) {
+      await clue()
+      await tap('[data-' + step + ']')
+      if (step === 'confirm') await tap('[data-return]')
+    }
+    await clue()
+  }
+
+  const button = q('dialog[open] [data-' + action + ']')
+  await button.scrollIntoViewIfNeeded()
+  const box = await button.boundingBox()
+  requireThat(box, 'Подтверждение не видно на узком экране.')
+  const x = Math.round(box.x + box.width / 2)
+  const y = Math.round(box.y + box.height / 2)
+  const before = JSON.parse(await save()).actions.length
+  const writes = await countWrites(page)
+  const touches = await page.evaluateHandle(action => {
+    const hits = []
+    window.addEventListener('click', event => {
+      const button = event.target.closest('button')
+      if (event.pointerType === 'touch') hits.push({
+        target: button?.hasAttribute('data-' + action) ? action : button?.dataset.choice,
+        time: event.timeStamp,
+      })
+    }, true)
+    return hits
+  }, action)
+  await page.touchscreen.tap(x, y)
+  await page.touchscreen.tap(x, y)
+  const [first, second] = await touches.jsonValue()
+  requireThat(first?.target === action && second?.target === 'same' && second.time - first.time < 350,
+    'Не воспроизвелось перекрытие двух кнопок при быстром касании. Проверьте компоновку.')
+  await phase('receive')
+  const after = JSON.parse(await save()).actions
+  const move = action === 'handoff' ? 'delegate' : 'pattern'
+  requireThat(await writes.evaluate(count => count()) === 1 && after.length === before + 1 && after.at(-1)[0] === move,
+    'Повторное касание кнопки в журнале приняло решение на следующем экране.')
+  await page.waitForFunction(at => performance.now() - at >= 350, second.time)
+  await tap('[data-choice=same]')
+  await phase('hunt:target3')
+  requireThat(await writes.evaluate(count => count()) === 2 && JSON.parse(await save()).actions.at(-1)[0] === 'choose',
+    'После двойного касания выбор адреса не принят ровно один раз.')
+  return { move, repeatedOver: second.target, writes: 2 }
 }

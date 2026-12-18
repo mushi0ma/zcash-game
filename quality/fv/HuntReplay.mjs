@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkPactTurn } from './PactReplay.mjs'
 
 const victims = ['target1', 'target2']
 const claims = ['Переписка с первой жертвой', 'Переписка со второй жертвой']
@@ -64,47 +65,65 @@ function checkEvidence(view, delegated, wrong) {
     assert.deepEqual(reasons.filter(r => r.text === text).map(r => r.weight), expected, text)
   }
   const base = view.trust < 40 ? 0.75 : 0.5
-  assert.equal(reasons.find(r => r.text === 'Показания сообщника')?.weight, base + 0.1 * delegated.length)
+  const ordinary = delegated.length - Number(Boolean(view.pact))
+  const weight = Math.min(1, base + 0.1 * ordinary + (view.pact?.status === 'broken' ? 0.15 : 0))
+  const actual = reasons.find(r => r.text === 'Показания сообщника')?.weight
+  assert(actual <= 1 && Math.abs(actual - weight) < 1e-12, 'Неверный вес показаний сообщника')
 }
 
 // Одно и два неверных письма до поручения оставляют след в деле.
-export function checkPriorLetters(prefix, { play, scene }) {
+export function checkPriorLetters(prefix, { play, scene }, promise = false) {
   const delegated = prefix.phase === 'hunt:target1' ? victims : ['target2']
   let state = prefix
   for (const target of delegated) {
     assert.equal(scene(state).target.id, target)
-    state = play(state, { type: 'delegate' }).state
+    const type = promise && state === prefix ? 'pact' : 'delegate'
+    state = play(state, { type }).state
   }
   for (const option of ['same', null, 'drop', 'public', 'refuse']) {
     state = play(state, option ? { type: 'choose', option } : { type: 'continue' }).state
   }
   assert.equal(state.phase, 'defense')
+  if (promise) {
+    assert.deepEqual(scene(state).pact, { target: delegated[0], status: 'broken' })
+    assert.equal(scene(state).trust, 0)
+  }
   checkEvidence(scene(state), delegated, prefix.wrong)
 }
 
-// Каждый из четырёх наборов поручений проходит тот же набор решений, что ручные письма.
+// Восемь сочетаний способов пройти охоту. Обещание можно дать только один раз.
 // Ответ защиты здесь фиксирован. Полный перебор возражений остаётся в основном replay.
-export function checkChoiceRoutes(delegated, routes, { data, Session, scene, play, InvalidAction, first }) {
+export function checkChoiceRoutes(profile, routes, runtime) {
+  const { data, Session, play, first } = runtime
+  const delegated = victims.filter((_, i) => profile[i] !== 'pattern')
   let state = first
   const start = [{ type: 'continue' }]
-  for (const target of victims) {
-    const path = delegated.includes(target) ? [{ type: 'delegate' }] : patternPath(state, { scene, play, InvalidAction })
+  for (const type of profile) {
+    const path = type === 'pattern' ? patternPath(state, runtime) : [{ type }]
     for (const action of path) {
       state = play(state, action).state
       start.push(action)
     }
   }
   assert.equal(state.phase, 'receive')
-  const exits = victims.map(v => [delegated.includes(v) ? 'delegate' : 'pattern'])
+  const exits = profile.map(type => [type])
   for (const route of routes.keys()) {
     const session = new Session(data)
+    const choices = JSON.parse(route)
     let frame = session.current()
+    assert.equal(frame.view.pact, null)
     function take(action) {
+      const before = frame.view
       frame = session.dispatch(action, frame.revision)
       assert.equal(frame.recorded, true, route)
+      checkPactTurn(before, action, frame, session, choices.key, runtime)
+      if (action.type === 'pact') {
+        const restored = new Session(data)
+        assert.deepEqual(restored.restore(session.export()), { accepted: true, revision: 1, events: [], view: frame.view })
+      }
     }
     for (const action of start) take(action)
-    for (const [phase, option] of Object.entries(JSON.parse(route))) {
+    for (const [phase, option] of Object.entries(choices)) {
       if (frame.view.phase === 'hunt:target3') take({ type: 'continue' })
       assert.equal(frame.view.phase, phase)
       take({ type: 'choose', option })
@@ -118,10 +137,10 @@ export function checkChoiceRoutes(delegated, routes, { data, Session, scene, pla
     const saved = session.export()
     const { actions, version } = JSON.parse(saved)
     assert.equal(version, 2)
-    assert.deepEqual(actions.filter(([type]) => ['attack', 'delegate', 'pattern'].includes(type)), exits)
+    assert.deepEqual(actions.filter(([type]) => ['attack', 'delegate', 'pattern', 'pact'].includes(type)), exits)
     const restored = new Session(data)
     assert.deepEqual(restored.restore(saved), { accepted: true, revision: 1, events: [], view: frame.view }, route)
     assert.equal(restored.export(), saved)
   }
-  return { delegated, routes: routes.size }
+  return { profile, routes: routes.size }
 }

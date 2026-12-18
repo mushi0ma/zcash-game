@@ -67,11 +67,16 @@ function checkModel(scratch, jar, model, projection) {
   return readGraph(readFileSync(join(scratch, model + '.dot'), 'utf8'), projection)
 }
 
-async function checkEngine(graph, boardGraph) {
+async function checkEngine(graph, boardGraph, pactGraph) {
   // 16 пар счётчиков ошибок независимы. Каждый worker берёт одно число ошибок первой охоты.
-  const profiles = [[], ['target1'], ['target2'], ['target1', 'target2']]
-  const workers = profiles.map((delegated, firstMisses) => new Worker(new URL('Replay.mjs', import.meta.url), {
-    workerData: { root, edges: graph.edges, firstMisses, delegated },
+  const profiles = [
+    [['pattern', 'pattern'], ['pact', 'pattern']],
+    [['delegate', 'pattern'], ['pact', 'delegate']],
+    [['pattern', 'delegate'], ['pattern', 'pact']],
+    [['delegate', 'delegate'], ['delegate', 'pact']],
+  ]
+  const workers = profiles.map((pair, firstMisses) => new Worker(new URL('Replay.mjs', import.meta.url), {
+    workerData: { root, edges: graph.edges, firstMisses, profiles: pair },
   }))
   const partitions = await Promise.all(workers.map((worker) => new Promise((resolve, reject) => {
     worker.once('message', resolve)
@@ -101,7 +106,11 @@ async function checkEngine(graph, boardGraph) {
   assert.equal(rows.length, 16)
   const reference = rows[0]
   assert.equal(reference.size, 76)
-  assert.deepEqual(partitions.map(p => p.choices), profiles.map(delegated => ({ delegated, routes: reference.size })))
+  assert.deepEqual(partitions.flatMap(p => p.choices), profiles.flat().map(profile => ({ profile, routes: reference.size })))
+  for (const field of ['states', 'edges']) {
+    const actual = new Set(partitions.flatMap(p => [...p.pactGraph[field]]))
+    assert.deepEqual(actual, pactGraph[field], 'Различаются графы Pact у TLC и сессии')
+  }
   let trials = 0
   for (const routes of rows) {
     assert.deepEqual(routes, reference, 'Набор маршрутов и ответов суда изменился от числа ошибок')
@@ -113,7 +122,7 @@ async function checkEngine(graph, boardGraph) {
   assert.deepEqual(new Set(partitions.flatMap(({ endings }) => [...endings])), new Set(['needless', 'full', 'partial', 'closed']))
   return {
     boards: boardGraph.states.size, exits: boardAudit.reduce((sum, row) => sum + row.exits, 0),
-    routes: reference.size, choices: profiles.length * reference.size, trials, representatives,
+    routes: reference.size, choices: profiles.flat().length * reference.size, trials, representatives,
   }
 }
 
@@ -185,6 +194,7 @@ async function checkBoardControl(scratch, edges) {
 
 async function checkHuntControls(scratch, edges) {
   for (const [name, find, replace, message] of [
+    ['lost-promise', 'next.pact = victim', 'delete next.pact', /^PromiseGate:/],
     ['lost-pattern', 'pattern: board.pattern', 'pattern: null', /^PatternGate:/],
     ['lost-delegate', 'next.delegated = [...(s.delegated ?? []), victim]', 'next.delegated = []', /^DelegateGate:/],
   ]) {
@@ -253,10 +263,13 @@ try {
   const boardGraph = checkModel(scratch, jar, 'Board', { fields: ['target', 'opened', 'linked'], labels: true })
   assert.equal(boardGraph.states.size, 56, 'Число состояний Board')
   assert.equal(boardGraph.edges.size, 200, 'Число размеченных переходов Board')
+  const pactGraph = checkModel(scratch, jar, 'Pact', { fields: ['stage', 'delegated', 'promised', 'status', 'key'], labels: true })
+  assert.equal(pactGraph.states.size, 36, 'Число состояний Pact')
+  assert.equal(pactGraph.edges.size, 71, 'Число размеченных переходов Pact')
   const runtime = await loadSession(root)
   checkSessionGraph(runtime, sessionGraph)
   checkStaleAfterReset(runtime)
-  const { boards, routes, trials, representatives, exits, choices } = await checkEngine(gameGraph, boardGraph)
+  const { boards, routes, trials, representatives, exits, choices } = await checkEngine(gameGraph, boardGraph, pactGraph)
   checkRoundTrips(runtime, representatives)
   await checkEarlyDisclosure(scratch, gameGraph.edges)
   await checkPreviewControl(scratch, gameGraph.edges)
@@ -276,12 +289,15 @@ try {
     sessionEdges: sessionGraph.edges.size,
     boardStates: boardGraph.states.size,
     boardEdges: boardGraph.edges.size,
+    pactStates: pactGraph.states.size,
+    pactEdges: pactGraph.edges.size,
   }) + '\n')
   console.log(`TLC 1.7.4 · Game: ${gameGraph.states.size} состояние, ${pairs.size} пар, ${gameGraph.edges.size} размеченных переходов · 11 проверок прошли`)
   console.log(`TLC 1.7.4 · Session: ${sessionGraph.states.size} состояний, ${sessionGraph.edges.size} размеченных перехода · 5 проверок прошли`)
   console.log(`TLC 1.7.4 · Board: ${boardGraph.states.size} состояний, ${boardGraph.edges.size} размеченных переходов · 7 проверок прошли`)
+  console.log(`TLC 1.7.4 · Pact: ${pactGraph.states.size} состояний, ${pactGraph.edges.size} размеченный переход · 6 проверок прошли`)
   console.log(`Движок · ${boards} досок, ${routes} маршрутов, ${trials} исхода суда`)
-  console.log(`Охота · оба выхода в ${exits} позициях с учётом ошибок, ${choices} маршрута с судом и восстановлением`)
+  console.log(`Охота · три выхода в ${exits} позициях без прежнего обещания с учётом ошибок, ${choices} маршрутов с судом и восстановлением`)
   console.log(`Сохранения · восстановлены представители ${representatives.size} состояния игры`)
   console.log('Отрицательный контроль · DisclosureGate обнаружил раннее раскрытие в account')
   console.log('Отрицательный контроль · PreviewGate обнаружил открытую операцию в прологе')
@@ -289,6 +305,7 @@ try {
   console.log('Отрицательный контроль · потеря операции полного ключа обнаружена до суда')
   console.log('Отрицательный контроль · ContinueGate обнаружил потерю продолжения у третьей цели')
   console.log('Отрицательный контроль · BoardEvidence обнаружил связь без общего входа')
+  console.log('Отрицательный контроль · PromiseGate обнаружил пропавшее обещание')
   console.log('Отрицательный контроль · PatternGate обнаружил пропавший образец')
   console.log('Отрицательный контроль · DelegateGate обнаружил потерю поручения')
   console.log('Отрицательный контроль · StaleTurn обнаружил принятый ход с ревизией до сброса')

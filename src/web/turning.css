@@ -247,7 +247,9 @@ body.paused .turning *{animation-play-state:paused}
 .turning [data-hint],.turning [data-case]{padding-inline:7px}
 .turning .turn-panel{inset:0;margin:auto;overflow:auto;overscroll-behavior:contain;animation:none;--ember:var(--wine);font:400 17px/1.45 var(--book)}
 .turning .turn-panel::before,.turning .turn-panel::after{display:none}
-.turning .turn-panel:has(.trial-ledger){width:min(540px,90vw)}
+.turning .turn-panel[open]:has(.trial-ledger){width:min(540px,90vw);display:flex;flex-direction:column;overflow:hidden}
+.turning .turn-panel .trial-ledger{overflow:auto;overscroll-behavior:contain;min-height:0}
+.turning .turn-panel header{flex:none;z-index:1}
 .turning .turn-panel header{position:sticky;top:0;display:flex;align-items:center;gap:10px;justify-content:space-between;margin:-7px -7px 11px 0;background:inherit}
 .turning .turn-panel header h2{margin:0;padding-right:0}
 .turning .turn-panel [data-close]{display:grid;place-items:center;width:44px;height:44px;flex:none}

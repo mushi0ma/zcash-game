@@ -22,12 +22,12 @@ function years(n: number) {
 }
 const pct = (n: number) => Math.round(n * 100) + '%'
 
-function names(graph: Graph) {
+function names({ graph, addressNumbers }: SceneView) {
   const labels = new Map<string, string>()
-  let address = 0, operation = 0
+  let operation = 0
   for (const entry of graph.nodes) {
     switch (entry.kind) {
-      case 'address': labels.set(entry.id, 'Адрес ' + ++address); break
+      case 'address': labels.set(entry.id, 'Адрес ' + addressNumbers[entry.id]); break
       case 'sealed': labels.set(entry.id, (entry.opened ? 'Раскрытая операция ' : 'Закрытая операция ') + ++operation); break
       case 'person': labels.set(entry.id, people.get(entry.person) ?? 'Участник дела'); break
       case 'wallet': labels.set(entry.id, entry.person === 'player' ? 'Ваш счёт' : 'Счёт'); break
@@ -59,11 +59,12 @@ function materials(frame: SceneView, name: Name, onReveal: (show: boolean) => vo
       box.append(memo)
     }
   }
-  box.append(ledger(graph, name))
+  box.append(ledger(frame, name))
   return box
 }
 
-export function ledger(graph: Graph, name = names(graph)) {
+export function ledger(frame: SceneView, name = names(frame)) {
+  const { graph } = frame
   const list = node('details', 'trial-ledger', node('summary', '', 'Материалы дела'))
   const paid = new Set<string>()
   for (const payment of graph.payments) {
@@ -136,6 +137,18 @@ function defense(frame: SceneView, name: Name, onAnswer: Answer, draft: Draft) {
   return paper
 }
 
+export function promiseNote(pact: NonNullable<SceneView['pact']>) {
+  const episode = pact.target === 'target1' ? 'Марата' : 'Тимура'
+  const text = {
+    pending: 'Вы обещали показать поступления. Подойдёт любой из двух ключей. Отказ нарушит обещание.',
+    kept: 'Вы сдержали слово. Показания за это поручение не усилились.',
+    broken: 'Вы нарушили обещание. Дамир дал более весомые показания.',
+  }
+  const result = node('p', 'trial-trust', 'Дело ' + episode + ' · ' + text[pact.status])
+  result.dataset.promise = pact.status
+  return result
+}
+
 function lessons(frame: SceneView, baseline: number) {
   const paper = node('section', 'trial-paper', node('h2', '', 'Разбор дела'),
     node('p', '', 'Без возражения при тех же письмах и решениях срок составил бы ' + years(baseline) + '.'))
@@ -162,11 +175,13 @@ export function trial(frame: SceneView, onReveal: (show: boolean) => void, onAns
   const scene = node('article', 'trial', record)
   if (frame.delegated.length) {
     const victims = frame.delegated.map(v => v === 'target1' ? 'Марат' : 'Тимур')
-    const handoff = node('p', 'trial-trust', 'Дела Дамира · ' + victims.join(', ') + '. Его участие усилило показания против вас.')
+    const handoff = node('p', 'trial-trust', 'Дела Дамира · ' + victims.join(', ') + '.')
+    if (frame.delegated.length > Number(!!frame.pact)) handoff.append(' Поручение без условий усилило его показания.')
     handoff.dataset.delegated = ''
     record.append(handoff)
+    if (frame.pact) record.append(promiseNote(frame.pact))
   }
-  const name = names(frame.graph)
+  const name = names(frame)
   if (deciding) {
     record.append(node('p', 'trial-lead', 'Обвинение просит ' + years(verdict.years) + '.'),
       node('p', 'trial-trust', 'Доверие Дамира · ' + frame.trust + ' из 100'))

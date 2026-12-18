@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { checkChoiceRoutes, checkDelegate, checkPriorLetters, patternPath } from './HuntReplay.mjs'
+import { checkPromise } from './PactReplay.mjs'
 
 const gameFields = ['phase', 'misses', 'hide', 'key', 'account', 'cash', 'access', 'replies', 'preview', 'advance']
 const encode = (fields, record) => fields.map((field) => record[field] ?? '-').join('|')
@@ -55,7 +56,7 @@ export function gameSnapshot(state, current) {
   })
 }
 
-export async function replay({ root, edges, firstMisses, delegated = [], disclosureOnly = false }) {
+export async function replay({ root, edges, firstMisses, profiles = [], disclosureOnly = false }) {
   const { act, view, newGame, stepsOf, projectScene, InvalidAction } = await import(pathToFileURL(join(root, 'src/game/engine.ts')))
   const { DECISIONS, ENDINGS } = await import(pathToFileURL(join(root, 'src/game/content.ts')))
   const data = await loadRecordedData(root)
@@ -92,7 +93,7 @@ export async function replay({ root, edges, firstMisses, delegated = [], disclos
     if (!representatives.has(model)) {
       representatives.set(model, actions)
       if (!board) {
-        for (const type of ['delegate', 'pattern']) assert.throws(() => tryStep(state, { type }), InvalidAction)
+        for (const type of ['delegate', 'pattern', 'pact']) assert.throws(() => tryStep(state, { type }), InvalidAction)
       }
     }
 
@@ -268,7 +269,11 @@ export async function replay({ root, edges, firstMisses, delegated = [], disclos
       for (let i = 0; i <= 2; i++) {
         if (i) prefix = tryStep(prefix, misses[i - 1]).state
         assert.equal(scene(prefix).hunt.triesLeft, 3 - i)
-        if (i && state === begin) checkPriorLetters(prefix, strategy)
+        if (i && state === begin) {
+          checkPriorLetters(prefix, strategy)
+          checkPriorLetters(prefix, strategy, true)
+        }
+        checkPromise(prefix, strategy)
         checkDelegate(prefix, tryStep(prefix, { type: 'delegate' }), scene)
         longest = Math.max(longest, patternPath(prefix, strategy).length - 1)
         exits++
@@ -376,8 +381,15 @@ export async function replay({ root, edges, firstMisses, delegated = [], disclos
     walk(hunt(second, secondMisses), routes, endings)
     rows.push(routes)
   }
-  const choices = checkChoiceRoutes(delegated, rows[0], { ...strategy, data, Session, first: first.state })
-  return { seen, actual, boards, boardGraph, rows, endings, representatives, choices }
+  const pactGraph = { states: new Set(), edges: new Set() }
+  function recordPact(from, to, label) {
+    pactGraph.states.add(from)
+    pactGraph.states.add(to)
+    pactGraph.edges.add(edge(from, to, label))
+  }
+  const runtime = { ...strategy, data, Session, first: first.state, projectScene, recordPact }
+  const choices = profiles.map(profile => checkChoiceRoutes(profile, rows[0], runtime))
+  return { seen, actual, boards, boardGraph, rows, endings, representatives, choices, pactGraph }
 }
 
 if (!isMainThread) parentPort.postMessage(await replay(workerData))

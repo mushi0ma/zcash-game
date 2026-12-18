@@ -163,7 +163,9 @@ function evidence(s: GameState, d: GameData, withKey: boolean): CaseFile {
 
 function accompliceWeight(s: GameState) {
   const base = trustOf(s) < EVIDENCE.angryBelow ? EVIDENCE.accompliceAngry : EVIDENCE.accomplice
-  return base + (s.delegated?.length ?? 0) * EVIDENCE.perDelegation
+  const regular = (s.delegated ?? []).filter(target => target !== s.pact).length
+  const penalty = s.pact && s.choices.key === 'refuse' ? EVIDENCE.brokenPact : 0
+  return base + regular * EVIDENCE.perDelegation + penalty
 }
 const graph = (s: GameState, d: GameData, file: CaseFile) => graphOf(stepsOf(s, d), file, d)
 
@@ -250,7 +252,7 @@ export function lessonSummary(s: GameState, d: GameData): LessonSummary {
   // Перебор занимает больше кадра, а экран может спрашивать view() часто.
   const done = known.get(d) ?? new Map<string, LessonSummary>()
   known.set(d, done)
-  const key = JSON.stringify([s.choices, s.wrong, s.delegated])
+  const key = JSON.stringify([s.choices, s.wrong, s.delegated, s.pact])
   if (!done.has(key)) done.set(key, findLessons({ ...s, dispute: null }, d))
   return done.get(key)!
 }

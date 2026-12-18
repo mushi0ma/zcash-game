@@ -52,6 +52,7 @@ function sheet(mode: string, label: string, title: string, previous?: () => void
   dialog.classList.remove('proved')
   dialog.dataset.mode = mode
   document.getElementById('label')!.textContent = label
+  back.querySelector('span')!.textContent = mode === 'call' ? 'К разговору' : 'К платежам'
   back.hidden = !previous
   back.onclick = previous ?? null
   if (!dialog.open) {
@@ -139,11 +140,12 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
   else if (lead?.type === 'link' && hunt.linked.length) task.textContent = 'Нашёлся ещё один общий вход. Сопоставьте адреса в платеже ' + transactions[lead.payment.txid] + '.'
   menuButton.onclick = () => menu(reset)
   investigate.onclick = journal
+  document.getElementById('call')!.onclick = call
   finding.hidden = !hunt.linked.length
   finding.onclick = () => showPair(...hunt.linked[hunt.linked.length - 1])
 
   function guideButton() {
-    return option('guide', 'Как продолжить', guide)
+    return option('guide', hunt.pattern ? 'Как продолжить · По образцу' : 'Как продолжить', guide)
   }
 
   function guide() {
@@ -173,8 +175,37 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
     page.append(option('delegate', 'Передать дело Дамиру', delegate))
   }
 
-  function delegate() {
-    sheet('delegate', person.name, 'Поручить Дамиру?', journal)
+  function call() {
+    sheet('call', 'Разговор  /  ' + person.name, 'Дамир на связи')
+    const choices = node('div', 'options')
+    if (hunt.offer) choices.append(option('negotiate', 'Договориться об отчёте', negotiate))
+    page.append(node('p', 'lead', hunt.offer
+      ? 'Дамир готов сам добиться перевода. Можно дать ему слово, что позже вы покажете поступления. Такое условие он примет только один раз.'
+      : 'Вы уже обещали показать поступления. Дамир готов взять и это дело, но теперь он будет знать больше.'),
+      choices)
+    choices.append(option('unconditional', 'Обойтись без обещаний', () => handoff(true)),
+      option('leave', 'Вернуться к расследованию', closeBook))
+  }
+
+  function negotiate() {
+    const offer = hunt.offer
+    if (!offer) return
+    sheet('call', person.name, 'Дать слово Дамиру?', call)
+    page.append(node('p', 'lead', 'Дамир займётся переводом. Позже он попросит ключ просмотра. Решение останется за вами.'),
+      node('h3', '', 'Показать поступления'),
+      node('p', '', 'Достаточно ключа на входящие. За сдержанное слово ещё +' + offer.kept +
+        ' к доверию. Вес показаний за это поручение не вырастет.'),
+      node('h3', '', 'Нарушить обещание'),
+      node('p', '', 'Отказ обойдётся ещё в ' + Math.abs(offer.broken) + ' баллов доверия. Вес показаний вырастет на ' +
+        Math.round(offer.penalty * 100) + ' п. п.'),
+      node('p', 'note', 'Дамир даст показания в любом случае.' + (hunt.tried.length ? ' Ваши прошлые письма останутся в деле.' : '')),
+      button('pact', 'primary', () => send({ type: 'pact' }), 'Дать слово', icon('arrow')))
+  }
+
+  function delegate() { handoff(false) }
+
+  function handoff(inCall: boolean) {
+    sheet(inCall ? 'call' : 'delegate', person.name, 'Поручить Дамиру?', inCall ? call : journal)
     page.append(node('p', 'lead', 'Дамир сам добьётся перевода. Вы перейдёте к следующему решению без нового письма.'),
       node('p', '', hunt.tried.length ? 'Ваши прежние письма останутся у следствия.' : 'В этом эпизоде у следствия не будет вашей переписки.'),
       node('p', 'note', 'Дамир станет непосредственным участником. Вес его показаний против вас вырастет на ' +
@@ -208,7 +239,9 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
       button('letter', '', () => {
         sheet('letter', person.name, 'Письмо', journal)
         letter(page, hunt, pitch => send({ type: 'attack', ...pitch }))
-        page.append(guideButton())
+        const help = guideButton()
+        help.classList.add('draft-help')
+        page.querySelector('form')!.before(help)
       }, icon('mail'), 'Составить письмо')))
   }
 

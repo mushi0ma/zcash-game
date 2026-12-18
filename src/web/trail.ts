@@ -1,6 +1,6 @@
 import type { GameEvent, SceneView } from '../game/engine.ts'
 import { icon, node } from './elements.ts'
-import { ledger } from './trial.ts'
+import { ledger, promiseNote } from './trial.ts'
 
 type Decision = NonNullable<SceneView['decision']>
 type Scores = NonNullable<SceneView['progress']>
@@ -63,7 +63,7 @@ function investigation(frame: SceneView, scores: Scores, time: number, events: G
   const trust = node('strong', '', String(frame.trust) + ' / 100')
   if (events.some(e => e.type === 'trust')) trust.classList.add('changed')
   report.append(node('p', 'reserve', 'Выводов до задержания', count),
-    node('p', 'reserve', 'Доверие Дамира', trust), ledger(frame.graph))
+    node('p', 'reserve', 'Доверие Дамира', trust), ledger(frame))
   return report
 }
 
@@ -76,15 +76,22 @@ export function trail(frame: SceneView, events: GameEvent[], choose: (option: st
   } else {
     voice.append(heading(question.question))
   }
+  if (frame.pact && (question.id === 'key' || frame.pact.status !== 'pending')) voice.append(promiseNote(frame.pact))
   if (frame.account) voice.append(node('p', 'trail-line', frame.account === 'move'
     ? 'Вы перешли на новый счёт. Ключ Дамира открывает только прежний.'
     : 'Вы остались на прежнем счёте. Дамир видит его операции.'))
   const options = node('div', 'trail-options')
   options.setAttribute('role', 'group')
   options.setAttribute('aria-label', question.question)
-  for (const { id, text } of question.options) {
+  for (const { id, text, cost } of question.options) {
     const line = node('span', '', text)
     if (hints[id]) line.append(node('small', '', hints[id]))
+    if (cost) {
+      const changes = []
+      if (cost.trust !== frame.trust) changes.push('Доверие ' + frame.trust + ' → ' + cost.trust)
+      if (cost.time !== frame.time) changes.push('Выводы ' + frame.time + ' → ' + cost.time)
+      if (changes.length) line.append(node('small', 'choice-cost', changes.join(' · ')))
+    }
     const pick = node('button', 'trail-pick', line, icon('arrow'))
     pick.dataset.choice = id
     pick.onclick = () => choose(id)

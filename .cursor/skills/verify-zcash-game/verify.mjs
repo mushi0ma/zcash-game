@@ -77,8 +77,8 @@ async function startServer() {
   }
 }
 
-async function withPage(browser, url, drive, { allowLocalWebSocket = false } = {}) {
-  const page = await browser.newPage({ serviceWorkers: 'block' })
+async function withPage(browser, url, drive, { allowLocalWebSocket = false, mobile = false } = {}) {
+  const page = await browser.newPage({ serviceWorkers: 'block', hasTouch: mobile, isMobile: mobile })
   page.setDefaultTimeout(8_000)
   page.setDefaultNavigationTimeout(8_000)
   let errors = 0
@@ -402,8 +402,8 @@ try {
     return { live: false, same: null, notes: result.notes, routes: result.runs, prologueReady: true, artwork, soundEditorReady: true, servedSha256: host.fingerprint() }
   }))
   if (subset) {
-    for (const [id, actions, run] of subset) {
-      if (ready) await record(id, actions, () => withPage(browser, host.url, run))
+    for (const [id, actions, run, options] of subset) {
+      if (ready) await record(id, actions, () => withPage(browser, host.url, run, options))
       else report.checks.push({ id, actions, status: 'blocked', reason: 'Сборка не прошла диагностику.' })
     }
   } else if (!doctorOnly) {
@@ -415,7 +415,7 @@ try {
       ['V6-autosave', ['check.html?scene=prologue', 'Локальный импорт web/game-save.ts', 'Начало охоты', 'Неподтверждённая пара', 'Старый клик', 'Открытие адреса', 'Перезагрузка'], verifyAutosave],
     ]
     if (ready) {
-      for (const [id, actions, verify] of webChecks) await record(id, actions, () => withPage(browser, host.url, verify))
+      for (const [id, actions, verify, options] of webChecks) await record(id, actions, () => withPage(browser, host.url, verify, options))
       await record('V5-debug-release', release, () => withPage(browser, host.url, ({ page }) => verifyDebugRelease(root, page, host.url, requireThat)))
       await record('dev-server', devActions, () => withDevServer(root, requireThat, async (url) => {
         for (const [id, actions, run] of devChecks) await record(id, actions, () => run({ url, browser, phases, withPage, requireThat }))

@@ -24,3 +24,14 @@ body.clean #notice,body:has(dialog[open]) #notice{display:none}
   #operations span{padding:7px 0;font-size:15px}
   #cover:has(~ #notice p:not([hidden])){padding-top:112px}
 }
+
+body:has(#stage:not([hidden])) #notice {
+  left:clamp(16px,4vw,60px);
+  right:auto;
+  max-width:min(42vw,24rem);
+  top:clamp(72px,11vh,115px);
+}
+@media (max-height:480px) and (min-width:500px) {
+  body:has(#stage:not([hidden])) #notice {top:6px;right:2vw;left:auto;max-width:min(47vw,368px)}
+  body:has(#stage:not([hidden])) #notice p {font-size:13px;line-height:1.24}
+}

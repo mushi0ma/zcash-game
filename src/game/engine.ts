@@ -46,6 +46,8 @@ export interface GameState {
   choices: Choices
   /** У прежних партий без поручений это поле отсутствует. */
   delegated?: Victim[]
+  /** Цель, ради которой игрок обещал показать поступления. */
+  pact?: Victim
   /** Неудачные письма каждой цели. */
   wrong: Record<Victim, Pitch[]>
   /** Расследование текущей цели: какие адреса игрок открыл и какие пары счёл одним владельцем. */
@@ -57,6 +59,7 @@ export interface GameState {
 export type Action =
   | { type: 'pattern' }
   | { type: 'delegate' }
+  | { type: 'pact' }
   | { type: 'continue' }
   /** Посмотреть все платежи адреса, который уже виден. */
   | { type: 'open'; address: string }
@@ -68,7 +71,10 @@ export type Action =
   /** Оспорить улику из view.disputes. null: ничего не оспаривать. */
   | { type: 'dispute'; id: string | null }
 
+type Pact = { target: Victim; status: 'pending' | 'kept' | 'broken' }
+
 export type GameEvent =
+  | ({ type: 'pact' } & Pact)
   | { type: 'delegate'; target: Victim }
   | { type: 'open' }
   /** false: в открытых операциях общего входа пока нет. */
@@ -101,10 +107,18 @@ export const newGame = (): GameState => ({
   dispute: null,
 })
 
+function pactOf(s: GameState): Pact | null {
+  if (!s.pact) return null
+  const key = s.choices.key
+  return { target: s.pact, status: !key ? 'pending' : key === 'refuse' ? 'broken' : 'kept' }
+}
+
 /** Доверие сообщника, 0–100. Всегда следует из решений, отдельно не хранится. */
 export function trustOf(s: GameState): number {
   const key = s.choices.key
-  const t = TRUST.start + (s.wrong.target1.length + s.wrong.target2.length) * TRUST.wrongGuess + (key ? TRUST[key] : 0) + (s.choices.account === 'move' ? TRUST.sawMove : 0)
+  const pact = pactOf(s)
+  const bonus = pact && pact.status !== 'pending' ? TRUST[pact.status] : 0
+  const t = TRUST.start + bonus + (s.wrong.target1.length + s.wrong.target2.length) * TRUST.wrongGuess + (key ? TRUST[key] : 0) + (s.choices.account === 'move' ? TRUST.sawMove : 0)
   return Math.max(0, Math.min(100, t))
 }
 
@@ -168,10 +182,16 @@ export function act(s: GameState, a: Action, d: GameData): { state: GameState; e
   else if (a.type === 'choose' && isDecision(s.phase) && typeof a.option === 'string' && Object.hasOwn(DECISIONS[s.phase].options, a.option)) {
     next.choices = { ...next.choices, [s.phase]: a.option }
     events.push({ type: 'chose', decision: s.phase, option: a.option })
+    const pact = pactOf(next)
+    if (s.phase === 'key' && pact) events.push({ type: 'pact', ...pact })
     advance()
-  } else if (victim && a.type === 'delegate') {
+  } else if (victim && (a.type === 'delegate' || a.type === 'pact')) {
     next.delegated = [...(s.delegated ?? []), victim]
-    events.push({ type: 'delegate', target: victim })
+    if (a.type === 'pact') {
+      if (s.pact) throw new InvalidAction('Вы уже дали слово. Второй раз это условие не сработает.')
+      next.pact = victim
+      events.push({ type: 'pact', target: victim, status: 'pending' })
+    } else events.push({ type: 'delegate', target: victim })
     advance()
   } else if (victim && a.type === 'pattern') {
     const pattern = boardOf(victim, s, d).pattern
@@ -321,6 +341,7 @@ export interface Hunt {
   /** Неудачные письма и сколько попыток осталось. */
   tried: (Pitch & { reason: AttackResult })[]
   delegationWeight: number
+  offer: { kept: number; broken: number; penalty: number } | null
   triesLeft: number
 }
 
@@ -331,11 +352,14 @@ export interface Preview {
 
 export interface View {
   delegated: Victim[]
+  pact: Pact | null
   /** Два изолированных факта пролога. Ни один идентификатор не является узлом графа. */
   preview: Preview | null
   phase: Phase
   /** Чьими глазами построен граф. */
   observer: 'player' | 'investigator' | 'court'
+  /** Адреса из исходного дела до появления новых переводов. */
+  caseAddresses: string[]
   graph: Graph
   /** Тот же граф после viewing key. С фазы defense и только если ключ был отдан. */
   revealed: Graph | null
@@ -343,7 +367,7 @@ export interface View {
   target: { id: TargetId; address: string } | null
   /** Расследование. Только пока игрок охотится на первую или вторую цель. */
   hunt: Hunt | null
-  decision: { id: DecisionId; question: string; options: { id: string; text: string }[] } | null
+  decision: { id: DecisionId; question: string; options: { id: string; text: string; cost?: { trust: number; time: number } }[] } | null
   /** Выбор счёта после полного ключа. До решения или при пропуске вопроса — null. */
   account: NonNullable<Choices['account']> | null
   canContinue: boolean
@@ -370,16 +394,27 @@ export function view(s: GameState, d: GameData): View {
   const board = victim && boardOf(victim, s, d)
   const steps = stepsOf(s, d)
   const key = s.choices.key
+  function decision(id: DecisionId) {
+    const { question, options } = DECISIONS[id]
+    return { id, question, options: Object.entries(options).map(([option, text]) => {
+      const item = { id: option, text }
+      if (id === 'receive' || id === 'dest') return item
+      const proposed = { ...s, choices: { ...s.choices, [id]: option } }
+      return { ...item, cost: { trust: trustOf(proposed), time: timeOf(proposed) } }
+    }) }
+  }
   const summary = s.phase === 'end' ? lessonSummary(s, d) : null
 
   return {
     phase: s.phase,
     delegated: [...(s.delegated ?? [])],
+    pact: pactOf(s),
     preview: s.phase === 'prologue' ? {
       location: 'court',
       operations: [{ id: 'sealed-1', opened: false }, { id: 'sealed-2', opened: false }],
     } : null,
     observer: over ? 'court' : hunting ? 'player' : 'investigator',
+    caseAddresses: hunting ? [] : policeFile(d).claims.map(c => c.b),
     graph: board ? board.graph : t ? buildGraph(huntTxs(t, s, d), noFile) : graphOf(steps, hunting ? noFile : over ? courtFile(s, d, false) : policeFile(d), d),
     revealed: over && (key === 'full' || key === 'incoming') ? graphOf(steps, courtFile(s, d, true), d) : null,
     target: t && { id: t, address: t === 'target3' ? d.cast[t].shielded : d.cast[t].taddrs[0] },
@@ -393,15 +428,10 @@ export function view(s: GameState, d: GameData): View {
       days: [...board.days],
       tried: s.wrong[victim!].map(p => ({ ...p, reason: answer(victim!, p, s, d) })),
       delegationWeight: EVIDENCE.perDelegation,
+      offer: s.pact ? null : { kept: TRUST.kept, broken: TRUST.broken, penalty: EVIDENCE.brokenPact },
       triesLeft: MAX_TRIES - s.wrong[victim!].length,
     },
-    decision: isDecision(s.phase)
-      ? {
-          id: s.phase,
-          question: DECISIONS[s.phase].question,
-          options: Object.entries(DECISIONS[s.phase].options).map(([id, text]) => ({ id, text })),
-        }
-      : null,
+    decision: isDecision(s.phase) ? decision(s.phase) : null,
     account: s.choices.account ?? null,
     canContinue: WATCH.includes(s.phase),
     trust: trustOf(s),

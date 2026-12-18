@@ -203,3 +203,24 @@ dialog:is([data-mode=payment],[data-mode=result]) #page{flex:1;display:flex;flex
 .routes [data-guide]{font-weight:600;color:var(--wine)}
 [data-mode=guide] #page,[data-mode=delegate] #page{line-height:1.5}
 @media(max-width:500px){.routes .minor{width:100%;justify-content:space-between}}
+
+dialog[data-mode=call] {color:#f4ead8;background:#0c1723}
+dialog[data-mode=call]::backdrop {background:#05091380;backdrop-filter:blur(4px)}
+dialog[data-mode=call]::before,dialog[data-mode=call]::after,
+dialog[data-mode=call] #sheet::before,dialog[data-mode=call] #sheet::after {display:none}
+dialog[data-mode=call] #sheet {
+  background:radial-gradient(ellipse at top left,#23394d,#101924 78%);
+  box-shadow:0 30px 90px #03071099;
+  border-block:1px solid #eac27e88;
+}
+dialog[data-mode=call] #toolbar {border-color:#d8c39652}
+dialog[data-mode=call] :is(#toolbar,#back,.minor,#label,#close,h3) {color:#ffdda4}
+dialog[data-mode=call] #page .note {color:#d3dce7}
+dialog[data-mode=call] #page h3 {margin:20px 0 5px}
+dialog[data-mode=call] .minor {border-color:#d8c39652;text-align:left}
+dialog[data-mode=call] :is(#back,.minor,#close):hover {color:white}
+dialog[data-mode=call] #page .primary {background:linear-gradient(95deg,#e7bb73,#ffdfa5);color:#231809;box-shadow:none}
+dialog[data-mode=call] #page :focus-visible {outline-color:#ffdda4}
+
+#page:has(.summary:not([hidden])) .draft-help{display:none}
+#page .draft-help{font-weight:600;margin:0 0 8px;color:var(--wine)}

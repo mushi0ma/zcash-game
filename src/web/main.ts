@@ -16,13 +16,15 @@ const moment = byId('moment')
 const notice = byId('notice')
 const feedback = byId('feedback')
 const warning = byId('save-status')
+
 function response(events: GameEvent[]) {
+  if (events.some(e => e.type === 'pact' && e.status === 'pending')) return 'Дамир взял дело. Вы обещали показать поступления.'
   if (events.some(e => e.type === 'delegate')) return 'Дамир берёт дело на себя. Его показания в суде станут весомее.'
   const letter = events.find(e => e.type === 'attack')
   if (!letter) return ''
   const last = events.some(e => e.type === 'out-of-tries')
   if (last) return messages[letter.result] + ' Попытки закончились. Дело завершено, ошибки остались в переписке.'
-  return messages[letter.result] + (letter.result === 'ok' ? '' : ' Откройте «Как продолжить» в журнале.')
+  return messages[letter.result] + (letter.result === 'ok' ? '' : ' В журнале есть подсказка.')
 }
 
 function play(game: ReturnType<typeof openGame>) {
@@ -33,24 +35,24 @@ function play(game: ReturnType<typeof openGame>) {
 
   byId('new-game').onclick = () => confirmRestart(reset)
 
-  // Второе нажатие может попасть уже в кнопку следующего вопроса.
+  // Второе касание может прийти уже в другую сцену, в том числе после закрытия dialog.
   let previous: { x: number; y: number; at: number } | undefined
-  moment.addEventListener('click', event => {
-    if (!event.detail || !(event.target instanceof Element) ||
-        !event.target.closest('[data-choice], [data-next], [data-plead]')) {
-      previous = undefined
-      return
-    }
+  document.addEventListener('click', event => {
     const { clientX: x, clientY: y, timeStamp: at } = event
-    // У касаний detail может остаться 1 при повторе или вырасти до 3 уже на другой кнопке.
     const touch = event instanceof PointerEvent && event.pointerType === 'touch'
     const repeatTap = touch && previous && at - previous.at < 350 && Math.hypot(x - previous.x, y - previous.y) < 12
     previous = touch ? { x, y, at } : undefined
+    if (!(event.target instanceof Element) || !event.target.closest(
+      '[data-choice], [data-next], [data-plead], [data-pact], [data-handoff], [data-send], [data-pattern]')) return
+    // Chromium может продолжить счётчик на намеренном касании другой кнопки.
     if (touch ? repeatTap : event.detail > 1) {
       event.preventDefault()
       event.stopPropagation()
     }
   }, true)
+  document.addEventListener('keydown', event => {
+    if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) event.preventDefault()
+  })
 
   function render(message = '', pair?: PairResult, events: GameEvent[] = []) {
     const { view, revision, status } = game.current()
