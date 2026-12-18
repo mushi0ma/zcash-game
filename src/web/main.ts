@@ -46,11 +46,11 @@ function play(game: ReturnType<typeof openGame>) {
       return
     }
     const { clientX: x, clientY: y, timeStamp: at } = event
-    // При касании браузер может прислать два независимых click с detail=1.
+    // У касаний detail может остаться 1 при повторе или вырасти до 3 уже на другой кнопке.
     const touch = event instanceof PointerEvent && event.pointerType === 'touch'
     const repeatTap = touch && previous && at - previous.at < 350 && Math.hypot(x - previous.x, y - previous.y) < 12
     previous = touch ? { x, y, at } : undefined
-    if (event.detail > 1 || repeatTap) {
+    if (touch ? repeatTap : event.detail > 1) {
       event.preventDefault()
       event.stopPropagation()
     }

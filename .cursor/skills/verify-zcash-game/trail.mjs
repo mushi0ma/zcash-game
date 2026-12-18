@@ -78,6 +78,18 @@ async function verifyTrail({ page, open, read }, requireThat, route) {
       await q('[data-choice="' + choice + '"]').dblclick()
       await phase('hide')
       requireThat(JSON.parse(await save()).actions.length === length + 1, 'Двойной клик принял лишнее решение.')
+    } else if (narrow && (name === 'hide' || name === 'key')) {
+      // Две точки одного тапа без задержек драйвера. Следующая кнопка
+      // принимает осознанное касание, даже если Chrome продолжает счётчик.
+      await q('[data-choice="' + choice + '"]').evaluate((button, first) => {
+        const tap = (target, detail, y) => target.dispatchEvent(new PointerEvent('click', {
+          pointerType: 'touch', bubbles: true, detail, clientX: 195, clientY: y,
+        }))
+        if (first) {
+          tap(button, 1, 411)
+          tap(document.querySelector('[data-choice="full"]'), 2, 411)
+        } else tap(button, 3, 394)
+      }, name === 'hide')
     } else await choose(choice)
   }
   await phase('defense')
