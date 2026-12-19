@@ -1,5 +1,7 @@
 import type { Action, BoardTx, SceneView } from '../../game/engine.ts'
 import { icon, node } from '../elements.ts'
+import { showDesk, type startDesk } from './desk.ts'
+import { deskText } from './desk-text.ts'
 import { leadFor } from './lead.ts'
 import { date, letter, money } from './letter.ts'
 import { intro, type Language } from '../i18n.ts'
@@ -48,6 +50,8 @@ function sheet(language: Language, mode: string, label: string, title: string, p
   dialog.dataset.mode = mode
   document.getElementById('label')!.textContent = label
   back.querySelector('span')!.textContent = mode === 'call' ? text.toCall : text.toPayments
+  delete back.dataset.journal
+  delete back.dataset.desk
   back.hidden = !previous
   back.onclick = previous ?? null
   if (!dialog.open) {
@@ -111,14 +115,15 @@ type Pair = [string, string]
 export type HuntUpdate = { pair: Pair; proven: boolean } | { opened: string; added: number }
 
 /** Обработчики замыкают снимок и его ревизию. Ни одно действие не меняет доску самостоятельно. */
-export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1' | 'target2',
+export function showHunt(hunt: Hunt, graph: SceneView['graph'], draft: ReturnType<typeof startDesk>,
   send: (action: Action) => void, openMenu: () => void, evidenceOpened: () => void, language: Language, result?: HuntUpdate) {
   const text = huntText[language]
   const calendar = new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-GB', {
     month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
   })
   const longDay = (tx: BoardTx) => calendar.format(tx.at * 1000).replace(/\s*г\.$/, '')
-  const first = target === 'target1'
+  const first = draft.target === 'target1'
+  const copy = deskText[language]
   const role = first ? 'marat' : 'timur'
   const person = text[role]
   const { addresses, transactions } = hunt.labels
@@ -145,12 +150,12 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
   menuButton.title = text.menu
   menuButton.setAttribute('aria-label', text.menu)
   document.getElementById('call-label')!.textContent = text.call
-  investigate.querySelector('.verb')!.textContent = text.investigate
+  investigate.querySelector('.verb')!.textContent = first ? copy.stack : copy.trace
   document.getElementById('finding-label')!.textContent = text.linked
   restore.textContent = text.back
   restore.setAttribute('aria-label', text.restore)
   menuButton.onclick = openMenu
-  investigate.onclick = journal
+  investigate.onclick = desk
   document.getElementById('call')!.onclick = call
   finding.hidden = !hunt.linked.length
   finding.onclick = () => showPair(...hunt.linked[hunt.linked.length - 1])
@@ -162,6 +167,25 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
     return option('guide', next ? text.guide + ' · ' + next : text.guide, guide)
   }
 
+  function desk() {
+    document.getElementById('feedback')!.hidden = true
+    sheet(language, first ? 'receipts' : 'theory', person.name + '  /  ' + base, first ? copy.marat : copy.timur, journal)
+    back.dataset.journal = ''
+    back.querySelector('span')!.textContent = copy.journal
+    showDesk(page, hunt, draft, language, { evidence: evidenceOpened, send, review: () => review(desk) })
+  }
+
+  function review(previous: () => void) {
+    if (!hunt.pattern) return
+    const { as, amount, txids } = hunt.pattern
+    sheet(language, 'pattern', person.name, text.pattern, previous)
+    if (previous === desk) back.querySelector('span')!.textContent = first ? copy.stack : copy.trace
+    page.append(row(text.payments, txids.map(id => transactions[id]).join(', ')),
+      row(text.sendAs, label(as)), row(text.amount, money(amount, language)),
+      row(text.sendDate, text.invoiceDay), node('p', 'note', text.emailEvidence),
+      button('pattern', 'primary', () => send({ type: 'pattern' }), text.sendPattern, icon('mail')))
+  }
+
   function guide() {
     sheet(language, 'guide', person.name, text.guide, journal)
     if (lead?.type === 'pattern') {
@@ -169,12 +193,7 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
       const matches = txids.map(id => transactions[id]).join(', ')
       page.append(node('p', 'lead', text.match(matches, label(as), money(amount, language))),
         node('p', '', text.recurring),
-        button('lead', 'primary', () => {
-          sheet(language, 'pattern', person.name, text.pattern, journal)
-          page.append(row(text.payments, matches), row(text.sendAs, label(as)), row(text.amount, money(amount, language)),
-            row(text.sendDate, text.invoiceDay), node('p', 'note', text.emailEvidence),
-            button('pattern', 'primary', () => send({ type: 'pattern' }), text.sendPattern, icon('mail')))
-        }, text.reviewEmail, icon('arrow')))
+        button('lead', 'primary', () => review(journal), text.reviewEmail, icon('arrow')))
     } else if (lead?.type === 'link') {
       const tx = lead.payment
       page.append(node('p', 'lead', text.spent(transactions[tx.txid], tx.from.map(label).join(text.and))),
@@ -226,7 +245,9 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
 
   function journal() {
     document.getElementById('feedback')!.hidden = true
-    sheet(language, 'journal', person.name + '  /  ' + base, text.payments)
+    sheet(language, 'journal', person.name + '  /  ' + base, text.payments, desk)
+    back.dataset.desk = ''
+    back.querySelector('span')!.textContent = first ? copy.stack : copy.trace
     if (result && 'opened' in result) {
       const change = result.added ? text.newTransactions(result.added) : text.noNew
       const notice = node('p', 'lead', text.opened(label(result.opened)) + ' ' + change)
@@ -379,7 +400,8 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], target: 'target1
     page.append(node('p', 'lead', text.pickTwo), picks, output, check, guideButton())
   }
 
-  if (result && 'opened' in result) journal()
+  if (result && dialog.open && dialog.dataset.mode === 'theory') desk()
+  else if (result && 'opened' in result) journal()
   else if (result?.proven) {
     showPair(...result.pair, true)
     dialog.classList.add('proved')

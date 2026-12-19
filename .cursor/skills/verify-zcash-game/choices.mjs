@@ -1,3 +1,5 @@
+import { openJournal } from './hunt.mjs'
+
 const saveKey = 'zcash-game-save-v2'
 const desktop = { width: 1440, height: 900 }
 const phone = { width: 390, height: 844 }
@@ -78,7 +80,7 @@ async function play({ page, open, read }, requireThat, delegated) {
 
   async function guidedStep(action) {
     const prior = await save()
-    if (!await q('dialog[open]').count()) await click('#investigate')
+    if (!await q('dialog[open]').count()) await openJournal(page, requireThat, click)
     await click('dialog[open] [data-guide]')
     const lead = q('dialog[open] [data-lead]')
     requireThat(await lead.isVisible() && (await lead.innerText()).trim(), 'По текущим уликам нет видимого следующего действия.')
@@ -93,7 +95,7 @@ async function play({ page, open, read }, requireThat, delegated) {
 
   async function handoff() {
     const prior = await save()
-    await click('#investigate')
+    await openJournal(page, requireThat, click)
     await click('dialog[open] [data-delegate]')
     requireThat(/показани/i.test(await q('dialog[open]').innerText()), 'Цена передачи дела должна быть видна до подтверждения.')
     await click('dialog[open] #back')
@@ -319,7 +321,7 @@ async function touch({ page, open }, requireThat, action) {
   const { q, phase, save } = await start({ page, open }, requireThat, { width: 320, height: 568 })
   const tap = selector => q(selector).tap()
   async function clue() {
-    if (!await q('dialog[open]').count()) await tap('#investigate')
+    if (!await q('dialog[open]').count()) await openJournal(page, requireThat, tap)
     await tap('[data-guide]')
     await tap('[data-lead]')
   }
@@ -327,7 +329,7 @@ async function touch({ page, open }, requireThat, action) {
   await tap('[data-pattern]')
   await phase('hunt:target2')
   if (action === 'handoff') {
-    await tap('#investigate')
+    await openJournal(page, requireThat, tap)
     await tap('[data-delegate]')
   } else {
     for (const step of ['confirm', 'open', 'confirm']) {
@@ -363,7 +365,7 @@ async function tablet({ page, open }, requireThat) {
     'Второе касание открыло журнал Тимура без решения игрока.')
   requireThat(JSON.parse(after).actions.map(a => a[0]).join() === 'continue,delegate', 'Ожидалось одно поручение.')
   await page.waitForFunction(at => performance.now() - at >= 350, second.time)
-  await q('#investigate').tap()
+  await openJournal(page, requireThat, selector => q(selector).tap())
   requireThat(await q('dialog[open][data-mode=journal]').isVisible() && await save() === after &&
     await writes.evaluate(count => count()) === 1, 'Намеренное открытие журнала не сработало или изменило партию.')
   return { move: 'delegate', repeatedOver: second.target, writes: 1 }
