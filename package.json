@@ -13,9 +13,9 @@
     "typecheck": "tsc",
     "lint": "node quality/static/check.mjs",
     "calendar": "node quality/calendar/check.mjs",
-    "statusline": "python3 quality/statusline/test_statusline.py",
+    "docs:check": "node quality/docs.mjs",
     "fv": "node quality/fv/check.mjs",
-    "verify": "node .cursor/skills/verify-zcash-game/verify.mjs",
+    "verify": "node quality/verify/verify.mjs",
     "check": "node quality/check.mjs"
   },
   "devDependencies": {

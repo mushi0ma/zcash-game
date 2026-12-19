@@ -14,3 +14,20 @@ __pycache__/
 
 # Только локальные отчёты проверок и кэш TLC
 .quality/
+
+# Локальные инструкции и интеграции редакторов
+AGENTS.md
+AGENTS.override.md
+CLAUDE.md
+GEMINI.md
+SKILL.md
+.agents/
+.claude/
+.codex/
+.cursor/
+.cursorrules
+.mcp.json
+.github/copilot-instructions.md
+.github/agents/
+.github/instructions/
+quality/statusline/

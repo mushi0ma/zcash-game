@@ -14,7 +14,7 @@ import { audioChecks } from './game-audio.mjs'
 import { choiceChecks } from './choices.mjs'
 import { trailChecks } from './trail.mjs'
 
-const root = fileURLToPath(new URL('../../../', import.meta.url))
+const root = fileURLToPath(new URL('../../', import.meta.url))
 const prefix = '/verify/nested/'
 const mime = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm',
