@@ -116,15 +116,18 @@ async function verifyWindow({ page, open, read }, requireThat, verifyEnglishScre
       && (id === 'drop' ? /30\s*%/.test(cost) && /показания|testify/.test(cost) : /имя|name/.test(cost)),
     'Предварительный выбор, его цена и подтверждаемый канал не совпадают.')
   }
-  await use('[data-choice=' + channel + ']')
-  await preview(channel)
+  const other = channel === 'drop' ? 'exchange' : 'drop'
+  const first = same ? other : channel
+  await use('[data-choice=' + first + ']')
+  await preview(first)
   await use('[data-cancel-dest]')
   await journal('dest', 1)
   requireThat(!await q('[data-cost],[data-confirm-dest],[data-choice][aria-pressed=true]').count(),
     'Отменённый канал остался в черновике.')
-  const other = channel === 'drop' ? 'exchange' : 'drop'
-  await use('[data-choice=' + other + ']')
-  await preview(other)
+  if (!same) {
+    await use('[data-choice=' + other + ']')
+    await preview(other)
+  }
   await use('[data-choice=' + channel + ']')
   await preview(channel)
   await language('ru')

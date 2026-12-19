@@ -60,6 +60,13 @@ export function checkWindowGraph(graph, create = windowTurn) {
   }
   assert.deepEqual(new Set(paths.keys()), graph.states)
   assert.deepEqual(actual, graph.edges)
+
+  // Кратчайший путь не посещает один черновик дважды. Проверяем обе петли отмены.
+  for (const [first, final] of [[steps.PickDrop, steps.PickExchange], [steps.PickExchange, steps.PickDrop]]) {
+    const direct = replay([steps.Continue, final, steps.Confirm], create)
+    const changed = replay([steps.Continue, first, steps.Cancel, final, steps.Confirm], create)
+    assert.equal(changed, direct, 'WindowCancel: отменённый канал повлиял на итог')
+  }
 }
 
 export function checkWindowControls(graph) {
@@ -79,7 +86,24 @@ export function checkWindowControls(graph) {
       },
     }
   }
-  for (const [create, message] of [[swapped, /^WindowCommit:/], [doubled, /^WindowContinue:/], [premature, /^WindowLocal:/]]) {
+  const stale = (phase, send) => {
+    let discarded
+    const turn = windowTurn(phase, action => send(action.type === 'choose' && discarded
+      ? { type: 'choose', option: discarded } : action))
+    return {
+      get draft() { return turn.draft },
+      step(step) {
+        if (step.type === 'cancel') discarded = turn.draft.channel
+        turn.step(step)
+      },
+    }
+  }
+  for (const [create, message] of [
+    [swapped, /^WindowCommit:/],
+    [doubled, /^WindowContinue:/],
+    [premature, /^WindowLocal:/],
+    [stale, /^WindowCommit:/],
+  ]) {
     assert.throws(() => checkWindowGraph(graph, create), { code: 'ERR_ASSERTION', message })
   }
 }

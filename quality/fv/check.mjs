@@ -343,6 +343,7 @@ try {
   console.log('Отрицательный контроль · WindowCommit обнаружил подмену канала при подтверждении')
   console.log('Отрицательный контроль · WindowContinue обнаружил двойной переход к AQYL')
   console.log('Отрицательный контроль · WindowLocal обнаружил отправку при просмотре условий')
+  console.log('Отрицательный контроль · WindowCancel обнаружил отправку отменённого канала')
 } finally {
   rmSync(scratch, { recursive: true, force: true })
 }
