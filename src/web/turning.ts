@@ -6,11 +6,13 @@ import { decisionLabels, type Language } from './i18n.ts'
 import { turningText } from './turning-text.ts'
 import { paymentChain } from './chain.ts'
 import { chainText } from './chain-text.ts'
+import { windowScene } from './window-scene.ts'
+import type { windowTurn } from './window-state.ts'
 
 type Controls = {
   language: Language
   choose: (option: string) => void
-  next: () => void
+  turn: ReturnType<typeof windowTurn> | null
   restart: () => void
   mountLanguage: (panel: HTMLElement) => void
 }
@@ -44,60 +46,24 @@ function gauge(name: string, label: string, value: number, language: Language) {
   return stat
 }
 
-function readings(progress: NonNullable<SceneView['progress']>, time: number, language: Language) {
-  const text = turningText[language]
-  const remaining = node('strong', '', String(time))
-  remaining.dataset.time = String(time)
-  return node('section', 'readings',
-    node('div', 'observer', node('div', 'iris'), node('span', '', 'AQYL')),
-    node('div', 'gauges', gauge('linked', text.linked, progress.linked, language),
-      gauge('traced', text.traced, progress.traced, language), gauge('named', text.named, progress.named, language)),
-    node('div', 'turn-reserve', node('small', '', text.remaining), remaining))
-}
-
-function stage(frame: SceneView, { choose, next, language }: Controls) {
-  const text = turningText[language]
-  const act = huntText[language].act
+function stage(frame: SceneView, { choose, turn, language }: Controls) {
+  if (turn) return windowScene(frame, language, turn)
+  if (frame.decision?.id !== 'receive') throw new Error('Сцене нужен вопрос об адресе.')
+  const { question, option: label } = decisionLabels(frame.decision, language)
   const scene = node('section', 'turn-scene')
   scene.setAttribute('aria-labelledby', 'turning-title')
-  if (frame.phase === 'hunt:target3' && frame.target) {
-    const marks = node('div', 'monitors')
-    for (const fact of frame.graph.nodes) {
-      if (fact.kind !== 'sealed' || fact.opened) continue
-      const mark = node('figure', 'sealed', icon('turn-locked'), node('figcaption', '', text.sealed))
-      mark.dataset.sealed = ''
-      marks.append(mark)
-    }
-    const address = frame.target.address
-    scene.append(heading(text.third, act, text.noPublic),
-      node('div', 'known', node('span', '', text.known), node('b', '', address.slice(0, 6) + '…' + address.slice(-4))),
-      marks)
-    if (frame.canContinue) scene.append(button('next', next, text.next, icon('arrow')))
-    return scene
-  }
-
-  const { decision, progress, time } = frame
-  if (decision?.id !== 'receive' && decision?.id !== 'dest') throw new Error('Сцене нужен вопрос.')
-  const { question, option: label } = decisionLabels(decision, language)
-  const receive = decision.id === 'receive'
-  if (receive) scene.append(heading(text.receive, act, question))
-  else if (progress && time !== null) {
-    scene.append(readings(progress, time, language), heading(text.dest, text.actII, question))
-  } else throw new Error('Сцене нужны данные расследования.')
-
-  const choices = node('div', receive ? 'monitors' : 'destinations')
+  scene.append(heading(turningText[language].receive, huntText[language].act, question))
+  const choices = node('div', 'monitors')
   choices.setAttribute('role', 'group')
   choices.setAttribute('aria-label', question)
-  for (const option of decision.options) {
+  for (const option of frame.decision.options) {
     const { id } = option
     const symbol = icon('turn-' + id)
-    if (receive) {
-      symbol.classList.add('gem')
-      symbol.setAttribute('viewBox', '0 0 86 86')
-      const frame = document.createElementNS('http://www.w3.org/2000/svg', 'use')
-      frame.setAttribute('href', '#turn-frame')
-      symbol.prepend(frame)
-    }
+    symbol.classList.add('gem')
+    symbol.setAttribute('viewBox', '0 0 86 86')
+    const border = document.createElementNS('http://www.w3.org/2000/svg', 'use')
+    border.setAttribute('href', '#turn-frame')
+    symbol.prepend(border)
     const choice = button('choice', () => choose(id), symbol, node('span', '', label(option)), icon('arrow'))
     choice.dataset.choice = id
     choices.append(choice)
@@ -124,7 +90,7 @@ function explain(frame: SceneView, text: typeof turningText.ru) {
   return info
 }
 
-function navigation(root: HTMLElement, scene: HTMLElement, frame: SceneView, { language, next, restart, mountLanguage }: Controls) {
+function navigation(root: HTMLElement, scene: HTMLElement, frame: SceneView, { language, turn, restart, mountLanguage }: Controls) {
   const text = turningText[language]
   const common = huntText[language]
   const panel = node('dialog', 'turn-panel')
@@ -135,19 +101,24 @@ function navigation(root: HTMLElement, scene: HTMLElement, frame: SceneView, { l
   menu.setAttribute('aria-label', common.menu)
   const help = button('hint', () => open(text.hint, explain(frame, text)), text.hint)
   const tools = node('div', 'turn-tools', menu, help)
-  if (frame.phase === 'hunt:target3' && frame.canContinue) {
+  if (frame.phase === 'hunt:target3' && frame.canContinue && turn) {
     const title = chainText[language].title
     const browse = button('chain', () => {
-      open(title, paymentChain(language, () => { close(); next() }))
+      open(title, paymentChain(language, () => { close(); turn.step({ type: 'next' }) }))
     }, icon('link'), title)
     browse.className = 'chain-open'
     tools.append(browse)
   }
-  if (frame.phase === 'dest') {
+  const progress = frame.progress
+  if (frame.phase === 'dest' && progress) {
     tools.append(button('case', () => {
       const file = ledger(frame, language)
       file.open = true
-      open('AQYL', file)
+      const scores = node('div', 'window-scores',
+        gauge('linked', text.linked, progress.linked, language),
+        gauge('traced', text.traced, progress.traced, language),
+        gauge('named', text.named, progress.named, language))
+      open('AQYL', scores, node('div', 'window-trust', text.trust(frame.trust)), file)
     }, icon('folder'), text.caseFile))
   }
   root.append(tools, scene, restore, panel)
@@ -217,30 +188,41 @@ document.addEventListener('keydown', event => {
     root.dispatchEvent(new Event('turn-hide'))
   } else if (event.key === 'Escape') {
     event.preventDefault()
-    root.querySelector<HTMLButtonElement>('[data-turning-menu]')?.click()
+    const cancel = root.querySelector<HTMLButtonElement>('[data-cancel-dest]')
+    const check = root.querySelector<HTMLButtonElement>('[data-inspect][aria-expanded=true]')
+    const menu = root.querySelector<HTMLButtonElement>('[data-turning-menu]')
+    const back = cancel ?? check ?? menu
+    back?.click()
   }
 })
 
 export function turning(frame: SceneView, controls: Controls) {
-  const root = node('article', 'turning')
+  const root = node('article', controls.turn ? 'turning window-light' : 'turning')
   const art = node('div', 'turn-decor')
   art.setAttribute('aria-hidden', 'true')
-  art.innerHTML = `<svg class="defs"><defs>
+  if (frame.phase !== 'receive') {
+    const room = node('div', 'window-angle')
+    if (frame.phase === 'hunt:target3') {
+      const outside = new Image()
+      outside.src = import.meta.env.BASE_URL + 'hunt/art/apartment-outside.png'
+      room.innerHTML = '<svg class="window-snow" viewBox="0 0 1672 941"><use href="#snow"/></svg>'
+    }
+    art.append(room)
+  } else {
+    art.innerHTML = `<svg class="defs"><defs>
    <symbol id="turn-frame" viewBox="0 0 86 86"><path d="M43 1 85 43 43 85 1 43Z" opacity=".54" stroke-width=".95"/><path d="M43 9 77 43 43 77 9 43Z" stroke-width="1.25"/><path d="m32 10 11-10 11 10M32 76l11 10 11-10M10 32 0 43l10 11m66-22 10 11-10 11"/></symbol>
    <symbol id="turn-same" viewBox="0 0 86 86"><path d="M29 35h28v19H29zM29 35l14 11 14-11M29 54l10-11m8 0 10 11M32 30h22"/></symbol>
    <symbol id="turn-fresh" viewBox="0 0 86 86"><path d="M27 33h27v20H27zM27 33l13.5 11L54 33M27 53l10-11m8 0 9 9"/><path stroke-width="5" stroke="#10151c" d="M55 47v12m-6-6h12"/><path d="M55 47v12m-6-6h12"/></symbol>
-   <symbol id="turn-drop" viewBox="0 0 40 40"><circle cx="16" cy="13" r="6"/><path d="M5 33a11 11 0 0 1 22 0M26 8a6 6 0 0 1 0 11m3 4q6 3 6 10"/></symbol>
-   <symbol id="turn-exchange" viewBox="0 0 40 40"><path d="M3 15 20 5l17 10H3Zm2 17h30M3 36h34M9 19v10m7-10v10m8-10v10m7-10v10"/></symbol>
-  </defs></svg>`
-  art.insertAdjacentHTML('beforeend', frame.phase === 'dest'
-    ? '<div class="turn-office"><div class="bureau"><i class="office-wall"></i><i class="reflection"></i></div></div>'
-    : `<div class="turn-home"><div class="turn-world">
+  </defs></svg>
+      <div class="turn-home"><div class="turn-world">
         <i class="turn-room"></i>
         <svg class="turn-snow" viewBox="0 0 1672 941"><use href="#snow"/></svg>
         <i class="turn-desk"></i><i class="lamp"></i>
-      </div></div>`)
+      </div></div>`
+  }
   root.append(art, node('div', 'turn-shade'))
   const openMenu = navigation(root, stage(frame, controls), frame, controls)
+  if (controls.turn) return { root, openMenu }
   root.onpointermove = event => {
     if (event.pointerType === 'touch' || reduced.matches || document.body.classList.contains('still')) return
     const travel = Math.min(7, innerWidth * .008, innerHeight * .014)

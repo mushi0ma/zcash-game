@@ -94,6 +94,8 @@ export function ledger(frame: SceneView, language: Language = 'ru', name = names
     list.append(node('p', '', name(link.a) + ' ↔ ' + name(link.b),
       node('small', '', text.link + ' · ' + pct(link.confidence) + ' · ' + reasons)))
   }
+  // До первого перевода игрока изолированные записи относятся к прежней охоте.
+  if (frame.phase === 'dest' || frame.phase === 'hide') return list
   for (const entry of graph.nodes) {
     if (entry.kind === 'sealed' && !paid.has(entry.id)) list.append(node('p', '', name(entry.id) + ' · ' + text.none))
   }

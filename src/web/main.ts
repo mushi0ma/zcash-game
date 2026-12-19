@@ -5,6 +5,7 @@ import { loadData } from './data.ts'
 import { intro, readLanguage, saveLanguage, type Language } from './i18n.ts'
 import { openGame } from './game-save.ts'
 import { turning } from './turning.ts'
+import { windowTurn } from './window-state.ts'
 import { huntText } from './hunt/text.ts'
 import { messages } from './hunt/letter.ts'
 import { hearingTurn, type Step } from './hearing-state.ts'
@@ -98,17 +99,17 @@ function play(game: ReturnType<typeof openGame>) {
     const touch = event instanceof PointerEvent && event.pointerType === 'touch'
     const phase = document.body.dataset.phase
     const move = event.target instanceof Element && event.target.closest(
-      '[data-choice], [data-next], [data-plead], [data-pact], [data-handoff], [data-send], [data-pattern]')
+      '[data-choice], [data-confirm-dest], [data-next], [data-plead], [data-pact], [data-handoff], [data-send], [data-pattern]')
     // После предъявления документа под указателем может оказаться даже верхняя панель.
     // Защищаем жест по месту его начала. Ручная прокрутка позволяет выбрать другую строку.
-    const hearingGesture = previous?.phase === 'defense'
+    const redraw = previous?.phase === 'defense' || previous?.phase === 'dest' || previous?.phase === 'hunt:target3'
     // При смене фазы повтор может открыть и обычный элемент интерфейса, например журнал.
     // На сенсорном экране detail может вырасти до 3 уже на намеренном нажатии.
     const changedScene = previous && phase !== previous.phase
     const repeat = touch
-      ? previous?.touch && (changedScene || move || (hearingGesture && previous.top === window.scrollY))
+      ? previous?.touch && (changedScene || move || (redraw && previous.top === window.scrollY))
         && at - previous.at < 350 && Math.hypot(x - previous.x, y - previous.y) < 12
-      : (move || hearingGesture) && event.detail > 1
+      : (move || redraw) && event.detail > 1
     if (repeat) {
       event.preventDefault()
       event.stopPropagation()
@@ -123,7 +124,7 @@ function play(game: ReturnType<typeof openGame>) {
     const target = event.target
     if (!event.isTrusted || !(target instanceof Element) || target.closest('#language, #audio-panel')) return
     if (target.closest('button, summary')) audio.unlock()
-    if (target.closest('[data-case], [data-show], .trial-ledger:not([open]) > summary, .trial-charges details:not([open]) > summary')) {
+    if (target.closest('[data-case], [data-inspect][aria-expanded=false], [data-show], .trial-ledger:not([open]) > summary, .trial-charges details:not([open]) > summary')) {
       audio.evidence()
     }
   }, true)
@@ -232,10 +233,11 @@ function play(game: ReturnType<typeof openGame>) {
     const proceed = () => send({ type: 'continue' })
     const choose = (option: string) => send({ type: 'choose', option })
     if (turn) {
+      const channel = frame.phase === 'dest' || frame.phase === 'hunt:target3' ? windowTurn(frame.phase, send) : null
       const draw = () => {
         document.title = chapterName(frame.phase, language)
         const scene = turning(frame, {
-          language, choose, next: proceed, restart: () => confirmRestart(reset, language),
+          language, choose, turn: channel, restart: () => confirmRestart(reset, language),
           mountLanguage: panel => languagePicker(panel, () => {
             setSceneLanguage(language)
             draw().openMenu()
