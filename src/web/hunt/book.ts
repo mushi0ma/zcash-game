@@ -92,9 +92,12 @@ document.addEventListener('keydown', event => {
 export function confirmRestart(reset: () => void, language: Language = 'ru') {
   const text = huntText[language]
   sheet(language, 'menu', intro[language].title, text.restartQuestion)
-  page.append(node('p', 'lead', text.replaceSave),
-    option('cancel', text.keep, closeBook),
-    button('restart', 'primary', () => { closeBook(); reset() }, text.restart))
+  const restart = button('restart', 'primary', () => {
+    if (!dialog.open || !page.contains(restart)) return
+    closeBook()
+    reset()
+  }, text.restart)
+  page.append(node('p', 'lead', text.replaceSave), option('cancel', text.keep, closeBook), restart)
 }
 
 export function showMenu(language: Language, reset: () => void, reopen: () => void) {
