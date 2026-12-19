@@ -106,7 +106,7 @@ function play(game: ReturnType<typeof openGame>) {
     // После предъявления документа под указателем может оказаться даже верхняя панель.
     // Защищаем жест по месту его начала. Ручная прокрутка позволяет выбрать другую строку.
     const desk = event.target instanceof Element && Boolean(event.target.closest(
-      'dialog[data-mode=theory], dialog[data-mode=receipts], [data-desk]'))
+      '#investigate, dialog #back, dialog[data-mode=theory], dialog[data-mode=receipts]'))
     const redraw = previous?.desk || previous?.phase === 'defense' || previous?.phase === 'dest' || previous?.phase === 'hunt:target3'
     // При смене фазы повтор может открыть и обычный элемент интерфейса, например журнал.
     // На сенсорном экране detail может вырасти до 3 уже на намеренном нажатии.

@@ -4,8 +4,9 @@ export function twoHuntChecks(requireThat, verifyEnglishScreen) {
   return [
     ['ru', 'touch', 390, 844, 'A4'],
     ['en', 'keyboard', 1280, 800, 'A2'],
+    ['ru', 'mouse', 768, 1024, 'A4'],
   ].map(([language, input, width, height, first]) => [
-    'V12-hunts-' + first,
+    'V12-hunts-' + first + '-' + input,
     [language, input, 'Марат', 'Замена квитанции', 'Образец', 'Тимур', first, 'Две связи', 'Образец', 'Получение'],
     context => play(context, requireThat, verifyEnglishScreen, { language, input, width, height, first }),
     { mobile: input === 'touch' },
@@ -20,6 +21,8 @@ async function play({ page, open }, requireThat, english, { language, input, wid
   await page.addInitScript(key => {
     const set = Storage.prototype.setItem
     window.huntWrites = 0
+    window.huntClicks = 0
+    window.addEventListener('click', e => { if (e.isTrusted) window.huntClicks++ }, true)
     Storage.prototype.setItem = function (name, value) {
       if (this === localStorage && name === key) window.huntWrites++
       return set.call(this, name, value)
@@ -31,12 +34,24 @@ async function play({ page, open }, requireThat, english, { language, input, wid
   async function use(selector, move) {
     const button = q(selector)
     await button.waitFor()
-    if (input === 'touch') {
-      // Отдельные решения игрока. Быстрый двойной ввод проверяет V9.
-      await page.waitForFunction(at => performance.now() - at >= 350, lastTap)
-      await button.tap()
-      lastTap = await page.evaluate(() => performance.now())
-    } else await button.press('Enter')
+    if (input === 'touch') await page.waitForFunction(at => performance.now() - at >= 350, lastTap)
+    const boundary = selector === '#investigate' || selector === 'dialog[data-mode=pattern] #back'
+    if (boundary && input !== 'keyboard') {
+      // Второе нажатие попадает в уже перерисованный лист в той же точке.
+      await button.scrollIntoViewIfNeeded()
+      const box = await button.boundingBox()
+      const x = box.x + box.width / 2
+      const y = box.y + box.height / 2
+      const before = await page.evaluate(() => window.huntClicks)
+      if (input === 'touch') {
+        await page.touchscreen.tap(x, y)
+        await page.touchscreen.tap(x, y)
+      } else await page.mouse.dblclick(x, y, { delay: 18 })
+      requireThat(await page.evaluate(() => window.huntClicks) === before + 2, 'Не получены два нажатия на ' + selector)
+    } else if (input === 'mouse') await button.click()
+    else if (input === 'touch') await button.tap()
+    else await button.press('Enter')
+    if (input === 'touch') lastTap = await page.evaluate(() => performance.now())
     if (move) expected.push(move)
     const [save, writes] = await page.evaluate(key => [JSON.parse(localStorage.getItem(key)), window.huntWrites], saveKey)
     requireThat(writes === expected.length && (expected.length === 0 ? save === null
@@ -47,6 +62,7 @@ async function play({ page, open }, requireThat, english, { language, input, wid
     await use('#investigate')
     const sheet = q('dialog[open][data-mode=' + mode + ']')
     requireThat(await sheet.isVisible(), 'Ожидалось расследование ' + mode + '.')
+    requireThat(!await sheet.locator('[aria-pressed=true]').count(), 'Повторное нажатие на вход выбрало улику или адрес.')
     if (language === 'en') await english(page, requireThat)
     await use('[data-journal]')
     await use('dialog[open][data-mode=journal] [data-desk]')
@@ -79,6 +95,9 @@ async function play({ page, open }, requireThat, english, { language, input, wid
   }
   const selected = await q('[data-slip][aria-pressed=true]').evaluateAll(buttons => buttons.map(b => b.dataset.slip).sort())
   requireThat(selected.join() === 'T1,T2,T4', 'После замены на столе осталась неверная квитанция.')
+  await use('[data-review]')
+  await use('dialog[data-mode=pattern] #back')
+  await fit('solved')
   await send('A2', 'hunt:target2')
   await desk('theory')
   async function verdict(address, value) {
