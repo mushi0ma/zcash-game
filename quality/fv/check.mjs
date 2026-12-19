@@ -328,6 +328,7 @@ try {
   console.log(`TLC 1.7.4 · Hearing: ${hearingGraph.states.size} состояние, ${hearingGraph.edges.size} размеченных переходов · 8 проверок прошли`)
   console.log(`TLC 1.7.4 · Window: ${windowGraph.states.size} состояний, ${windowGraph.edges.size} размеченных переходов · 8 проверок прошли`)
   console.log(`TLC 1.7.4 · Receipts: ${receiptsGraph.states.size} состояний, ${receiptsGraph.edges.size} размеченных переходов · 7 проверок прошли`)
+  console.log('Receipts · сверены все 97 656 префиксов длиной от 0 до 7 действий')
   console.log(`Движок · ${boards} досок, ${routes} маршрутов, ${trials} исхода суда`)
   console.log(`Охота · три выхода в ${exits} позициях без прежнего обещания с учётом ошибок, ${choices} маршрутов с судом и восстановлением`)
   console.log(`Сохранения · восстановлены представители ${representatives.size} состояния игры`)
@@ -354,6 +355,7 @@ try {
   console.log('Отрицательный контроль · WindowCancel обнаружил отправку отменённого канала')
   console.log('Отрицательный контроль · Receipts обнаружил образец из двух квитанций')
   console.log('Отрицательный контроль · Receipts обнаружил потерю пары после промаха')
+  console.log('Отрицательный контроль · Receipts обнаружил пропуск третьего нажатия на один чек')
 } finally {
   rmSync(scratch, { recursive: true, force: true })
 }

@@ -26,7 +26,7 @@ type Controls = {
 function button(key: string, id: string, press: () => void, ...items: (string | Node)[]) {
   const el = node('button', '', ...items)
   el.dataset[key] = id
-  el.onclick = press
+  el.onclick = () => { if (el.isConnected) press() }
   return el
 }
 
@@ -100,11 +100,15 @@ export function showDesk(page: HTMLElement, hunt: Hunt, draft: Draft, language: 
       const view = theory(hunt, address)
       if (!view) continue
       const label = addresses[address]
+      const amounts = view.payments.map(tx => tx.to.find(out => out.address === address)!.value)
+      const summary = !guess && new Set(amounts).size === 1
+        ? amounts.length + ' × ' + money(amounts[0], language)
+        : view.payments.map(serial).join(' · ')
       const el = button('suspect', label, () => {
         if (hunt.pattern) work.txid = null
         work.suspect = address
         trail(work, '[data-suspect="' + label + '"]')
-      }, node('b', '', label), node('span', '', view.payments.map(serial).join(' · ')))
+      }, node('b', '', label), node('span', '', summary))
       el.setAttribute('aria-pressed', String(guess?.address === address))
       if (view.kind === 'excluded') el.classList.add('excluded')
       options.append(el)
@@ -133,11 +137,13 @@ export function showDesk(page: HTMLElement, hunt: Hunt, draft: Draft, language: 
         }
         evidence.append(tab)
       }
+      const pending = hunt.txs.filter(tx => inspectPayment(hunt, tx.txid)?.link)
+      const seek = !picked?.link && pending.some(tx => work.fresh.includes(tx.txid))
       if (work.fresh.length && !hunt.pattern) {
-        rail.append(node('p', 'new-traces', t.opened + ' · ' + work.fresh.map(id => transactions[id]).join(', ')))
+        const ids = work.fresh.map(id => transactions[id]).join(', ')
+        rail.append(node('p', 'new-traces', (seek ? t.find : t.opened) + ' · ' + ids))
       }
       rail.append(evidence)
-      const pending = hunt.txs.some(tx => inspectPayment(hunt, tx.txid)?.link)
       if (guess.kind === 'excluded') {
         const basis = guess.chain.map(tx => serial(tx) + ' · ' + inputs(tx))
         detail.append(node('div', 'trail-basis', ...basis.map(line => node('span', '', line))), note(t.refuted))
@@ -155,7 +161,7 @@ export function showDesk(page: HTMLElement, hunt: Hunt, draft: Draft, language: 
         }
       }
       if (!picked) {
-        if (!hunt.pattern) detail.append(note(hunt.linked.length ? pending ? t.more : t.missing : t.hint))
+        if (!hunt.pattern && !seek) detail.append(note(hunt.linked.length ? pending.length ? t.more : t.missing : t.hint))
       } else {
         const { payment, link, open } = picked
         const out = payment.to[0]
@@ -166,9 +172,10 @@ export function showDesk(page: HTMLElement, hunt: Hunt, draft: Draft, language: 
         if (link) {
           detail.append(note(t.two), button('bind', serial(payment), () => controls.send(link), t.confirm, icon('link')))
         } else if (!hunt.pattern) {
-          const further = open.some(a => payment.from.includes(a.address))
-          const next = further ? t.follow : pending ? t.more : t.missing
-          detail.append(note([payment.from.length === 2 ? t.linked : t.one, next].join(' ')))
+          const further = open.find(a => payment.from.includes(a.address))
+          const finding = payment.from.length === 2 ? t.linked : t.one
+          const next = further ? t.follow(addresses[further.address]) : pending.length ? t.more : t.missing
+          detail.append(note(seek ? finding : finding + ' ' + next))
         }
         const follow = node('div', 'trace-opens')
         for (const action of open) {

@@ -84,8 +84,19 @@ async function play({ page, open }, requireThat, english, { language, input, wid
   async function verdict(address, value) {
     requireThat(await q('[data-suspect][aria-pressed=true]').getAttribute('data-suspect') === address
       && await q('[data-verdict=' + value + ']').isVisible(), 'У Тимура для ' + address + ' ожидался вывод ' + value + '.')
-    if (value === 'hypothesis') requireThat(!await q('[data-review]:visible:enabled').count(),
-      'Предложено письмо без подтверждённых повторов.')
+    requireThat(await q('[data-review]').count() === Number(value === 'supported'),
+      'Письмо должно быть доступно только для подтверждённой версии.')
+    if (value === 'excluded') {
+      const links = await q('.trail-basis span').allTextContents()
+      requireThat(links.length === 2 && links.some(s => s.includes('A1') && s.includes('A4'))
+        && links.some(s => s.includes('A4') && s.includes('A2'))
+        && await q('[data-suspect=A2].excluded').isVisible(), 'Потеряно одно из оснований исключения A2.')
+    }
+    if (value === 'supported') {
+      const payments = await q('.order-proof > div').allTextContents()
+      requireThat(payments.length === 3 && payments.every(s => s.includes('A3') && /0[.,]012 TAZ/.test(s))
+        && new Set(payments).size === 3, 'Нужны три разных чека по 0,012 TAZ на A3.')
+    }
     if (language === 'en') await english(page, requireThat)
   }
   await use('[data-suspect=A3]')
@@ -118,6 +129,17 @@ async function play({ page, open }, requireThat, english, { language, input, wid
     await verdict('A2', 'excluded')
     await use('[data-suspect=A3]')
   }
+  await verdict('A3', 'supported')
+  await use('[data-review]')
+  await use('dialog[data-mode=pattern] #back')
+  await verdict('A3', 'supported')
+  const oldReview = await q('[data-review]').elementHandle()
+  await use('[data-suspect=A2]')
+  await oldReview.evaluate(el => el.click())
+  await oldReview.dispose()
+  requireThat(await q('dialog[open][data-mode=theory]').isVisible(), 'Старое нажатие открыло письмо после смены версии.')
+  await verdict('A2', 'excluded')
+  await use('[data-suspect=A3]')
   await verdict('A3', 'supported')
   await send('A3', 'receive')
   return { language, input, first, actions: expected.length, phase: 'receive' }

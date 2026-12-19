@@ -11,28 +11,47 @@ function compare(graph, hunt, observe = state => state) {
 
   function replay(path) {
     const table = receipts(hunt)
-    for (const step of path) step(table)
+    for (const name of path) steps.get(name)(table)
     assert(Object.isFrozen(table.state) && Object.isFrozen(table.state.picks))
-    const { picks, kind } = observe(table.state)
+    const { picks, kind } = observe(table.state, path)
     assert(picks.length <= 3 && picks.every(id => ids.includes(id)))
     const cells = [0, 1, 2].map(i => ids.indexOf(picks[i]) + 1)
     return [...cells, kind].join('|')
   }
 
-  const paths = new Map([[replay([]), []]])
+  const start = replay([])
+  const paths = new Map([[start, []]])
   const actual = new Set()
+
+  function follow(from, path) {
+    const to = replay(path)
+    const transition = edge(from, to, path.at(-1))
+    if (!graph.edges.has(transition)) assert.fail('Receipts: ' + path.join(' → ') + ' · ' + transition)
+    actual.add(transition)
+    return to
+  }
+
   for (const [from, path] of paths) {
-    for (const [name, step] of steps) {
-      const next = [...path, step]
-      const to = replay(next)
-      const transition = edge(from, to, name)
-      assert(graph.edges.has(transition), 'Receipts: ' + transition)
-      actual.add(transition)
+    for (const name of steps.keys()) {
+      const next = [...path, name]
+      const to = follow(from, next)
       if (!paths.has(to)) paths.set(to, next)
     }
   }
   assert.deepEqual(new Set(paths.keys()), graph.states)
   assert.deepEqual(actual, graph.edges)
+
+  // После снятия чека или сброса один и тот же стол достижим с разной историей.
+  function prefixes(from, path) {
+    let count = 1
+    if (path.length === 7) return count
+    for (const name of steps.keys()) {
+      const next = [...path, name]
+      count += prefixes(follow(from, next), next)
+    }
+    return count
+  }
+  assert.equal(prefixes(start, []), 97_656)
 }
 
 export function checkReceiptsGraph(graph, { Session, data, projectScene }) {
@@ -50,4 +69,10 @@ export function checkReceiptsGraph(graph, { Session, data, projectScene }) {
   ]) {
     assert.throws(() => compare(graph, hunt, corrupt), { code: 'ERR_ASSERTION', message: /^Receipts:/ })
   }
+  // Два нажатия возвращают пустой стол. Третье должно снова закрепить чек.
+  const lostThird = (state, path) => path.length === 3 && path.every(name => name === 'Pick1')
+    ? { kind: 'empty', picks: [] } : state
+  assert.throws(() => compare(graph, hunt, lostThird), {
+    code: 'ERR_ASSERTION', message: /^Receipts: Pick1 → Pick1 → Pick1 · /,
+  })
 }
