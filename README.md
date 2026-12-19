@@ -1,65 +1,84 @@
-# zcash-game
+# Zcash: криминальный детектив
 
-**Zcash: криминальный детектив** — браузерная игра на русском и английском языках. [Маршрут демо и подготовка к подаче на Zcash Build Weekend](docs/DEMO.md). Игрок ищет закономерности в открытых платежах, затем видит свои действия глазами следствия. Перед судом можно оспорить одну улику или промолчать. У финала два показателя — срок и оставшиеся деньги.
+**Zcash Build Weekend · Games & Entertainment · RU / EN**
 
-**В браузере доступна вся партия до разбора приговора.** Нажмите «Начать охоту» и откройте платежи на мониторе. В журнале «Как продолжить» показывает следующий шаг по открытым операциям. По трём одинаковым платежам можно проверить образец и назначить отправку на день счёта без угадывания даты. Можно рискнуть и заполнить письмо вручную или поручить дело Дамиру. Тогда он сам добьётся платежа, а его показания в суде станут весомее. Просмотр и отмена не тратят попыток. Письма и переводы не уходят в сеть.
+You trace strangers’ payments. Then investigators trace yours. Which parts of their case can you actually challenge?
 
-Ещё до изучения платежей можно **позвонить Дамиру**. Один раз за партию он согласится помочь под обещание показать поступления. При выборе ключа можно выполнить договорённость, показав только входящие, или нарушить обещание. Дамир даёт показания в обоих случаях. Их вес и доверие зависят от вашего решения.
+[Play locally](#4-installation) · [Reproduce the English demo](docs/DEMO.md) · [Документация на русском](docs/README.md)
 
-После Марата и Тимура выберите адрес, изучите закрытые операции и проследите за расследованием AQYL. Дальше Дамир потребует ключ просмотра. В суде можно сравнить материалы до и после раскрытия, если ключ был передан. Для ответа выберите одну улику или молчание и подтвердите решение. После приговора откройте «Разбор дела».
+## 1. Team
 
-**Цепочка платежей** открывается рядом с подсказкой на экране третьей цели, сразу после выбора адреса. На отдельном учебном листе соберите два звена, отложите совпадение суммы как версию и отметьте закрытый платёж. Здесь вымышленные время, суммы и обозначения адресов. Можно менять улики местами, начать заново или закрыть лист без хода. «Пропустить и продолжить» ведёт к тому же расследованию AQYL, что и обычное продолжение. Раскладка не сохраняется, на попытки, доверие и приговор она не влияет.
+| Team member | Responsibility |
+|---|---|
+| Beknazar Yerzhanov | Release coordination, playthrough checks and demo preparation |
+| Amina Oshakbay | Visual direction, interface design and game design |
+| Ramazan Sagyndyk | Game engine, mechanics and verification |
+| Ivan Zolotov | Story, characters and dialogue |
 
-Журнал хранится в этом браузере для текущего адреса сайта, включая порт. Сохранение из первой версии охоты на `receive` откроется на выборе адреса. Подтверждённые ходы восстанавливаются при загрузке. Чтобы пройти игру в терминале, выполните `pnpm play`.
+**Existing work.** The team had the story, testnet dataset, game engine, RU/EN browser client, artwork, in-game music, payment puzzle and automated tests before the event opened. The recording uses [638a6508e89341e8ec4f9a11760b2c8bd825ea38](https://github.com/mushi0ma/zcash-game/tree/638a6508e89341e8ec4f9a11760b2c8bd825ea38). The review commit may also include later documentation and test tooling.
 
-В игре звучат две оригинальные инструментальные темы и шелест листа. Громкость меняется кнопкой с динамиком возле RU и EN, в охоте она доступна через меню. Записи инструментов [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) и [Page Turn (2)](https://freesound.org/people/OwlStorm/sounds/151221/) от Ashe Kirk / Owlish Media распространяются под CC0 1.0. Аранжировка и монтаж выполнены с помощью Codex. [Источники, авторы и условия использования](docs/SOUND.md#происхождение-и-права).
+**Weekend work.** The team prepared the narrated cut from the existing gameplay recording, compared outcomes across disclosure choices, and organized the setup, checks and evidence for review. The film shows the existing playable game.
 
-## Запуск
+## 2. Project Description
 
-Нужны Node.js от 22.18 и pnpm. В CI используются Node 24 и pnpm 12.28.0.
+A shared address can link payments. Does it identify a person? This browser detective story lets players explore that distinction without any previous experience with cryptocurrency.
+
+Investigate two targets, make a deal with Damir or work alone, and decide how much access to give him. In the second act, AQYL investigates you. In court you can challenge one piece of evidence or stay silent. The case review shows the sentence and the money left. There are four endings.
+
+The optional **Payment chain** exercise appears on the third target. It uses fictional examples. Players can rearrange the evidence, retry or skip it without changing their case.
+
+## 3. Zcash Integration
+
+| Source | What players learn |
+|---|---|
+| [54 saved Zcash testnet transactions](docs/DATA.md) and seven separate funding IDs | Transparent inputs, outputs and amounts can support a trace. A fully shielded payment hides the parties and amount from the public. Entering or leaving a shielded pool can still leave public clues. |
+| [Previously decrypted records](data/disclosures.json) | The player decides whether to share access with Damir. An incoming viewing key shows receipts for the account. In this dataset a full viewing key also reveals outgoing activity. Neither authorizes spending. Hiding the comparison cannot revoke access already shared. |
+| [Game rules](docs/ENGINE.md) | The story dates, identities, trust, testimony, strength of evidence and sentences are simulated. A match in time or amount alone cannot identify a person. |
+
+The tools use [Zcash Rust libraries](tools/reveal/Cargo.toml) and wasm-bindgen to read transaction bytes. The dataset was prepared with zcash-devtool and [local patches](tools/patches). Normal play uses saved records and precomputed disclosures. It sends no email, funds or requests to the Zcash network. The demo requires no wallet, credentials, node or live decryption.
+
+**Privacy boundary.** Anyone with the build can inspect its static examples, including the saved disclosures. The screen limits what appears at each point in the story. Browser storage holds the action history for the current site and port. Never enter real keys or personal data.
+
+## 4. Installation
+
+Use Node.js 24 and pnpm 12.28.0, as in [CI](.github/workflows/quality.yml). Node.js 22.18 is the minimum supported version. From the root of a Git checkout, install the pinned dependencies, including TypeScript, Vite and Playwright.
 
 ```sh
 pnpm install --frozen-lockfile
+```
+
+## 5. Running the Project
+
+```sh
 pnpm dev
 ```
 
-Откройте адрес, который напечатал Vite. В эпизоде Esc закрывает журнал, H скрывает текст. Движение отключается в меню и следует настройке системы.
+Open the local address printed by Vite. Select **EN** or **RU** and start the hunt. A clean checkout needs no configuration. Use a separate browser profile to preserve an existing game. For a static build run `pnpm build` followed by `pnpm preview --host 127.0.0.1`.
 
-Для обычной партии не нужны кошелёк, доступ к сети Zcash или сборка Rust. По умолчанию в чистой копии используется сохранённая расшифровка. Для принудительного запуска без локальных ключей на Linux выполните `WALLETS_DIR=/dev/null pnpm play`.
+Для начала нажмите «Начать охоту» и откройте платежи. В журнале выберите «Как продолжить». Меню открывает настройки звука и движения. Esc закрывает журнал, H скрывает текст сцены. [Управление и сохранения](docs/CLIENT.md) · [Панель отладки в режиме разработки](docs/DEBUG.md) · [Редактор звука](docs/SOUND.md)
 
-Чтобы открыть [панель отладки](http://127.0.0.1:5173/debug.html), выполните `pnpm debug` и оставьте терминал открытым. Для работы в фоне на Linux см. [инструкцию](docs/DEBUG.md).
+## 6. Testing
 
-| Команда или адрес после `pnpm dev` | Назначение |
-|---|---|
-| `/` | [Игровая партия](docs/CLIENT.md) с автосохранением и четырьмя финалами |
-| `/debug.html` | [Песочница](docs/DEBUG.md) с историей, графом и сравнением двух защит. Только в разработке |
-| `/check.html` | Проверка 76 маршрутов. Без живой расшифровки `live=false` и `same=null` |
-| `/check.html?scene=defense&key=refuse` | Данные экрана защиты при отказе в ключе |
-| `/sound.html` и `/sound.html?check` | [Редактор и проверка звука](docs/SOUND.md) |
-| `pnpm build` | Проверка типов и сборка игрового экрана и служебных страниц в `dist/` |
-| `pnpm check` | [Статические проверки, тесты, календарь, TLC, CLI и Chromium](docs/QUALITY.md). Требуется подготовка инструментов |
+Follow the [recorded route](docs/DEMO.md) in a fresh profile. Compare the two previously decrypted memos, hide them and challenge the first link. Expect **10 years and 0 TAZ**. The case review gives **9 years** for silence on that same path.
 
-## Как используется Zcash
+For the full suite, install Git, Java 21 and curl. The first run downloads the pinned TLC tool. See [offline setup and diagnostics](docs/QUALITY.md) for local alternatives.
 
-Все 54 видимые сюжетные операции взяты из Zcash testnet и сохранены в репозитории. Учебный лист существует только в интерфейсе и не входит в этот набор. Сценарий дополнительно содержит семь служебных пополнений. Для каждой ветки движок выбирает доступные операции из локального набора. Открытые входы и выходы, баланс пулов, показания и расшифровки учитываются раздельно.
+```sh
+pnpm exec playwright install chromium
+pnpm check
+```
 
-Ключ на входящие показывает поступления. Полный ключ позволяет увидеть также исходящие операции исходного счёта. Переданный ключ нельзя отозвать. Принадлежность счёта человеку требует отдельного свидетельства. Совпадение сумм остаётся предположением. Веса и сроки — правила игры.
+Expect a successful exit, four [finite models](docs/FV.md) and passing [browser and CLI scenarios](quality/verify/features/README.md). Two optional tests are skipped in a clean checkout without the WASM build or local keys. [Verifying the public ledger](docs/DEMO.md#verify-the-public-ledger) requires Rust and does not require keys.
 
-Тестовая расшифровка уже лежит в статических данных. Граница `View` управляет порядком показа информации в игре. При доступе к файлам можно изучить все ветки. В репозитории нет ключей. Для отдельной локальной сверки с ключами нужны Rust, цель `wasm32-unknown-unknown`, `wasm-bindgen-cli` 0.2.129 и `pnpm wasm`. Подробности в [описании данных](docs/DATA.md).
+## 7. Project Limitations
 
-## Что сделано до хакатона
+- The dataset is a snapshot. The browser cannot verify current chain inclusion. The optional exercise does not use testnet transactions.
+- [Two story-calendar discrepancies](docs/CALENDAR.md) remain. The next invoice date cannot reliably be inferred from the payment rhythm. Use the pattern hint to avoid guessing.
+- After three unsuccessful emails the story continues with the payout. Trust and evidence can change. Court currently accepts one defense response.
+- One writing tab per game is supported. If storage fails, the game can continue in memory. A reload can lose unsaved choices. See the [release audit](docs/AUDIT.md).
 
-До 19 декабря 2026 года команда подготовила сценарий, набор транзакций, логику охоты, графа и суда, звуковой редактор, графические материалы, обработку сохранений, отладочную панель и средства проверки. Механика и тексты ещё могут измениться.
+## Credits and reuse
 
-- За движок отвечает mushi0ma. Графику из [набора команды](public/assets/README.md) подготовила amicherry. Сценарий разработан отдельным автором команды.
-- Для кода, тестов, документации и формальной модели использовались Claude и Codex. Codex также помог с английской локализацией, постановкой сцен, учебным листом и проверками прохождения. Фоны квартиры и бюро, стол и два портрета первой охоты сгенерированы в ChatGPT по художественному руководству команды. Лицензии Literata, Marck Script и Fira Sans находятся в [папке шрифтов](public/hunt/type).
-- Используются TypeScript, Vite, Playwright, библиотеки Zcash из librustzcash, wasm-bindgen и TLC проекта TLA+. Транзакции подготовлены через zcash-devtool с [патчами](tools/patches). Провайдер строки состояния основан на шаблоне Codex. Процесс проверки использует pstack.
+The team used Claude and Codex for code, formal models, tests, translation, documentation, staging and demo editing. ChatGPT assisted with [illustrations](public/assets/README.md) under team direction. The English video uses a team-supplied ElevenLabs narration. The game has its own music and effects.
 
-## Ограничения
-
-- [Два расхождения календаря](docs/CALENDAR.md) ждут решения сценариста. Время сюжета отличается от времени блоков. Транзакции сохранены локально на случай сброса testnet.
-- После трёх ошибок охота заканчивается и выплата сохраняется. Авторское объяснение, постановка раскрытия и тексты финалов ещё согласуются.
-- Веб-клиент использует [сессию и события](docs/ENGINE.md) до разбора приговора. Для новых сцен используются существующий фон и текстовая подача. Одна партия рассчитана на одну пишущую вкладку. Время первого прохождения в графическом клиенте ещё не измерено.
-- Общая лицензия игры, окончательный состав команды для заявки и SHA сдачи пока не утверждены.
-
-[Аудит и очередь работ](docs/AUDIT.md) · [Техническое задание, схемы и приёмка](docs/DESIGN.md) · [Контракт клиента](docs/ENGINE.md) · [Границы формальной проверки](.cursor/skills/verify-zcash-game-fv/SKILL.md)
+[Audio credits and licenses](docs/SOUND.md#происхождение-и-права) cover VSCO 2 CE and the page turn sample under CC0. The [font directory](public/hunt/type) includes the OFL licenses for Literata, Marck Script and Fira Sans. Third-party materials retain their own terms. The team has not granted a general open-source license for the game.

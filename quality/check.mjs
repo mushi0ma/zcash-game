@@ -32,7 +32,7 @@ function save() {
 const base = process.env.BASE_SHA
 const commands = {
   lint: ['lint', ...(base ? ['--base', base] : [])],
-  statusline: ['statusline'],
+  docs: ['docs:check'],
   calendar: ['calendar'],
   test: ['test', '--test-reporter=tap'],
   build: ['build'],
