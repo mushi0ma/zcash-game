@@ -11,6 +11,8 @@ export function audioChecks(requireThat) {
 }
 
 async function run({ page, open }, requireThat, mode) {
+  // V4 isolates the two loops and page turn. V14 checks the additional cues with motion enabled.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   const desktop = mode === 'play'
   await page.setViewportSize(desktop ? { width: 1440, height: 900 } : { width: 320, height: 568 })
   const requests = []

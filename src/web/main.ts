@@ -1,4 +1,6 @@
 import { projectScene, type Action, type GameEvent } from '../game/engine.ts'
+import { filmPlayer } from './casefall/player.ts'
+import { incomingNote, matchedReceipts, pronouncement, publicEpisodes, type Episode } from './casefall/model.ts'
 import { gameAudio } from '../sound/game-audio.ts'
 import { soundSettings } from './audio-panel.ts'
 import { loadData } from './data.ts'
@@ -88,10 +90,15 @@ function usable(shot: HTMLImageElement | null): shot is HTMLImageElement {
   return !!shot && (!shot.complete || shot.naturalWidth > 0)
 }
 
-function play(game: ReturnType<typeof openGame>) {
+function play(game: ReturnType<typeof openGame>, episodes: Episode[]) {
+  const film = filmPlayer(audio)
+  const noteShown = { original: false, replay: false }
+  let receiptsShown = false
   let draft: ReturnType<typeof startDesk> | undefined
   const reset = () => {
     draft = undefined
+    receiptsShown = false
+    noteShown.original = false
     game.reset()
     render()
   }
@@ -108,7 +115,7 @@ function play(game: ReturnType<typeof openGame>) {
     // Защищаем жест по месту его начала. Ручная прокрутка позволяет выбрать другую строку.
     const replacesControls = event.target instanceof Element && Boolean(event.target.closest(
       '#investigate, dialog #back, dialog[data-mode=theory], dialog[data-mode=receipts], '
-      + '[data-play-again], [data-return-original], dialog[data-mode=replay]'))
+      + '.casefall, [data-play-again], [data-return-original], dialog[data-mode=replay]'))
     const redraw = previous?.replacesControls || previous?.phase === 'defense' || previous?.phase === 'dest' || previous?.phase === 'hunt:target3'
     // При смене фазы повтор может открыть и обычный элемент интерфейса, например журнал.
     // На сенсорном экране detail может вырасти до 3 уже на намеренном нажатии.
@@ -144,6 +151,7 @@ function play(game: ReturnType<typeof openGame>) {
   })
 
   function render(error?: Record<Language, string>, update?: HuntUpdate, events: GameEvent[] = []) {
+    film.cancel()
     const { view, revision, status, replay } = game.current()
     const frame = projectScene(view)
     const hunt = frame.hunt
@@ -209,7 +217,14 @@ function play(game: ReturnType<typeof openGame>) {
       const target = frame.target.id
       if (draft?.target !== target) draft = startDesk(target, hunt)
       const notes = draft
-      const draw = (change?: HuntUpdate) => showHunt(hunt, frame.graph, notes, send, openMenu, audio.evidence, language, change)
+      const matchPair = (picks: readonly string[]) => {
+        if (receiptsShown || target !== 'target1' || game.current().revision !== revision) return
+        const shot = matchedReceipts(hunt, picks, language)
+        if (!shot) return
+        receiptsShown = true
+        film.play(shot, language)
+      }
+      const draw = (change?: HuntUpdate) => showHunt(hunt, frame.graph, notes, send, openMenu, audio.evidence, language, matchPair, change)
       function openMenu() {
         const panel = showMenu(language, reset, openMenu)
         languagePicker(panel, () => {
@@ -303,10 +318,19 @@ function play(game: ReturnType<typeof openGame>) {
       let revealed = false
       function reveal(show: boolean) {
         if (game.current().revision !== revision) return
+        film.cancel()
         revealed = show
         draw()
         if (show) moment.querySelector('.trial-record')?.classList.add('compare-in')
         moment.querySelector<HTMLElement>('[data-reveal]')?.focus()
+        const branch = replay ? 'replay' : 'original'
+        if (show && !noteShown[branch]) {
+          const shot = incomingNote(projectScene(view, true), language)
+          if (shot) {
+            noteShown[branch] = true
+            film.play(shot, language)
+          }
+        }
       }
       function draw() {
         setSceneLanguage(language)
@@ -323,7 +347,10 @@ function play(game: ReturnType<typeof openGame>) {
           } else {
             const saved = status !== 'blocked' && status !== 'unavailable'
             const entry = replayEntry(language, saved, from => {
-              if (game.replay(from, revision)) render()
+              if (game.replay(from, revision)) {
+                noteShown.replay = false
+                render()
+              }
             })
             scene.querySelector('.trial-totals')?.after(entry)
           }
@@ -343,6 +370,8 @@ function play(game: ReturnType<typeof openGame>) {
     if (arriving) moment.firstElementChild?.classList.add('arrive')
     window.scrollTo(0, 0)
     moment.querySelector('h1')?.focus({ preventScroll: true })
+    if (arriving && frame.phase === 'dest') film.play({ kind: 'glass' }, language)
+    if (arriving && frame.phase === 'court') film.play(pronouncement(frame, episodes, language), language)
   }
 
   render()
@@ -361,7 +390,7 @@ async function start() {
   showLoading(false)
   try {
     const data = await loadData()
-    play(openGame(data))
+    play(openGame(data), publicEpisodes(data))
     byId('loading').hidden = true
   } catch {
     after.hidden = cover.hidden = stage.hidden = true

@@ -63,6 +63,7 @@ export function gameAudio() {
       const court = phase === 'defense' || phase === 'court' || phase === 'end'
       sound.ambience(phase === 'prologue' ? null : court ? 'court' : 'investigator')
     },
+    motion: sound.motion,
     evidence() {
       if (!settings.muted && levels.master && levels.effects) sound.play('open')
     },

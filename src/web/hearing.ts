@@ -200,7 +200,7 @@ export function ruling(frame: SceneView, language: Language) {
   const t = hearingText[language]
   const box = node('div', 'hearing-ruling')
   if (!verdict || !item) return box
-  box.append(node('p', 'trial-trust', t.challenged + ' · ' + number(item.index) + ' · ' + evidenceLabel(item.text, language)))
+  box.append(node('p', 'trial-trust', t.challenged + ' ' + number(item.index) + ' · ' + evidenceLabel(item.text, language)))
   if (item.kind === 'witness') box.append(node('p', 'hearing-note', t.reaction))
   const lost = verdict.charges.filter(charge => item.weakened.includes(charge.id))
   if (lost.length) {
