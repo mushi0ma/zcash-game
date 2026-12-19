@@ -1,5 +1,7 @@
 # The First Hunt · English demo guide
 
+For the exact screens in the recording, use [the jury release](https://github.com/mushi0ma/zcash-game/releases/tag/v1.0.0). The development version changes the investigations and the trial.
+
 [Install and run](../README.md#4-installation) · [Game controls](CLIENT.md) · [Data and privacy](DATA.md) · [All documentation](README.md)
 
 **Games & Entertainment · 2 min 46 s · English voice and interface**
