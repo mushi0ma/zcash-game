@@ -92,7 +92,7 @@ function play(game: ReturnType<typeof openGame>) {
   }
 
   // Второе касание может прийти уже в другую сцену, в том числе после закрытия dialog.
-  let previous: { x: number; y: number; at: number; phase: string | undefined; top: number } | undefined
+  let previous: { touch: boolean; x: number; y: number; at: number; phase: string | undefined; top: number } | undefined
   document.addEventListener('click', event => {
     const { clientX: x, clientY: y, timeStamp: at } = event
     const touch = event instanceof PointerEvent && event.pointerType === 'touch'
@@ -103,21 +103,22 @@ function play(game: ReturnType<typeof openGame>) {
     const trialControl = event.target instanceof Element && event.target.closest('.trial button, .trial summary')
     // При смене фазы повтор может открыть и обычный элемент интерфейса, например журнал.
     // На сенсорном экране detail может вырасти до 3 уже на намеренном нажатии.
+    const changedScene = previous && phase !== previous.phase
     const repeat = touch
-      ? previous && (phase !== previous.phase || move || (trialControl && previous.top === window.scrollY))
+      ? previous?.touch && (changedScene || move || (trialControl && previous.top === window.scrollY))
         && at - previous.at < 350 && Math.hypot(x - previous.x, y - previous.y) < 12
-      : (move || trialControl) && event.detail > 1
+      : (move || trialControl || (phase === 'court' && changedScene)) && event.detail > 1
     if (repeat) {
       event.preventDefault()
       event.stopPropagation()
       // Браузер уже мог перевести фокус на следующую кнопку до события click.
-      if (touch && previous && phase !== previous.phase) {
+      if (changedScene) {
         const title = after.hidden ? byId('hero') : moment.querySelector('h1')
         title?.focus({ preventScroll: true })
       }
       return
     }
-    previous = touch ? { x, y, at, phase, top: window.scrollY } : undefined
+    previous = touch || event.detail ? { touch, x, y, at, phase, top: window.scrollY } : undefined
     const target = event.target
     if (!event.isTrusted || !(target instanceof Element) || target.closest('#language, #audio-panel')) return
     if (target.closest('button, summary')) audio.unlock()

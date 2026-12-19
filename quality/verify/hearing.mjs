@@ -153,7 +153,14 @@ async function hearing({ page, open, read }, requireThat, verifyEnglishScreen, {
   await publicOnly()
   requireThat(await writes() === 0 && await saved() === before, 'До подтверждения допрос записал ход.')
   if (mobile) await doubleTap(page, plead, requireThat)
-  else await use('[data-plead]')
+  else if (input === 'mouse') {
+    await plead.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    const box = await plead.boundingBox()
+    requireThat(box, 'Нет кнопки подтверждения позиции.')
+    await page.mouse.dblclick(Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2), { delay: 18 })
+    requireThat(await q('.trial h1').evaluate(heading => document.activeElement === heading)
+      && !await q('.trial details[open]').count(), 'Повтор щелчка открыл лишний раздел или увёл фокус с приговора.')
+  } else await use('[data-plead]')
 
   start.actions.push(['dispute', answer === 'silent' ? 0 : answer + 1])
   for (const expectedWrites of [1, 0]) {
