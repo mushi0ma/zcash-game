@@ -10,6 +10,7 @@ import { checkHearingControls, checkHearingGraph, checkHiddenPair, checkIncoming
 import { checkReceiptsGraph } from './ReceiptsReplay.mjs'
 import { checkWindowControls, checkWindowGraph } from './WindowReplay.mjs'
 import { readGraph, replay } from './Replay.mjs'
+import { checkReplayCaseGraph } from './ReplayCaseCheck.mjs'
 import { checkRoundTrips, checkSessionGraph, checkStaleAfterReset, loadSession } from './SessionReplay.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -288,6 +289,12 @@ try {
   assert.equal(receiptsGraph.states.size, 29, 'Число состояний Receipts')
   assert.equal(receiptsGraph.edges.size, 145, 'Число размеченных переходов Receipts')
   checkReceiptsGraph(receiptsGraph, runtime)
+  const replayCaseGraph = checkModel(scratch, jar, 'ReplayCase', {
+    fields: ['route', 'origin', 'stage', 'key', 'reply', 'compared', 'writes'], labels: true,
+  })
+  assert.equal(replayCaseGraph.states.size, 48, 'Число состояний ReplayCase')
+  assert.equal(replayCaseGraph.edges.size, 366, 'Число размеченных переходов ReplayCase')
+  checkReplayCaseGraph(replayCaseGraph, runtime)
   checkHiddenPair(runtime)
   checkIncomingMemo(runtime)
   checkSessionGraph(runtime, sessionGraph)
@@ -320,6 +327,8 @@ try {
     windowEdges: windowGraph.edges.size,
     receiptsStates: receiptsGraph.states.size,
     receiptsEdges: receiptsGraph.edges.size,
+    replayCaseStates: replayCaseGraph.states.size,
+    replayCaseEdges: replayCaseGraph.edges.size,
   }) + '\n')
   console.log(`TLC 1.7.4 · Game: ${gameGraph.states.size} состояние, ${pairs.size} пар, ${gameGraph.edges.size} размеченных переходов · 11 проверок прошли`)
   console.log(`TLC 1.7.4 · Session: ${sessionGraph.states.size} состояний, ${sessionGraph.edges.size} размеченных перехода · 5 проверок прошли`)
@@ -329,6 +338,7 @@ try {
   console.log(`TLC 1.7.4 · Window: ${windowGraph.states.size} состояний, ${windowGraph.edges.size} размеченных переходов · 8 проверок прошли`)
   console.log(`TLC 1.7.4 · Receipts: ${receiptsGraph.states.size} состояний, ${receiptsGraph.edges.size} размеченных переходов · 7 проверок прошли`)
   console.log('Receipts · сверены все 97 656 префиксов длиной от 0 до 7 действий')
+  console.log(`TLC 1.7.4 · ReplayCase: ${replayCaseGraph.states.size} состояний, ${replayCaseGraph.edges.size} размеченных переходов · 11 проверок прошли`)
   console.log(`Движок · ${boards} досок, ${routes} маршрутов, ${trials} исхода суда`)
   console.log(`Охота · три выхода в ${exits} позициях без прежнего обещания с учётом ошибок, ${choices} маршрутов с судом и восстановлением`)
   console.log(`Сохранения · восстановлены представители ${representatives.size} состояния игры`)
@@ -356,6 +366,11 @@ try {
   console.log('Отрицательный контроль · Receipts обнаружил образец из двух квитанций')
   console.log('Отрицательный контроль · Receipts обнаружил потерю пары после промаха')
   console.log('Отрицательный контроль · Receipts обнаружил пропуск третьего нажатия на один чек')
+  console.log('Отрицательный контроль · ReplayOrigin обнаружил подмену начальной сцены повтора')
+  console.log('Отрицательный контроль · ReplayStale обнаружил возврат с устаревшего экрана')
+  console.log('Отрицательный контроль · ReplayWrites обнаружил повторную запись тех же данных после защиты')
+  console.log('Отрицательный контроль · ReplayGate обнаружил ранний показ исходного финала')
+  console.log('Отрицательный контроль · ReplayOriginal обнаружил замену исходного финала результатом копии')
 } finally {
   rmSync(scratch, { recursive: true, force: true })
 }

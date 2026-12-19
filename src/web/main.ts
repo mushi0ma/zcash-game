@@ -11,6 +11,7 @@ import { huntText } from './hunt/text.ts'
 import { messages } from './hunt/letter.ts'
 import { hearingTurn, type Step } from './hearing-state.ts'
 import { trial } from './trial.ts'
+import { comparison, leaveReplay, replayEntry, replayText } from './replay.ts'
 import { icon } from './elements.ts'
 import { trail, chapterName } from './trail.ts'
 import { setupAmbience } from './hunt/ambience.ts'
@@ -96,7 +97,7 @@ function play(game: ReturnType<typeof openGame>) {
   }
 
   // Второе касание может прийти уже в другую сцену, в том числе после закрытия dialog.
-  let previous: { touch: boolean; x: number; y: number; at: number; phase: string | undefined; top: number; desk: boolean } | undefined
+  let previous: { touch: boolean; x: number; y: number; at: number; phase: string | undefined; top: number; replacesControls: boolean; inReplay: boolean } | undefined
   document.addEventListener('click', event => {
     const { clientX: x, clientY: y, timeStamp: at } = event
     const touch = event instanceof PointerEvent && event.pointerType === 'touch'
@@ -105,27 +106,32 @@ function play(game: ReturnType<typeof openGame>) {
       '[data-choice], [data-confirm-dest], [data-next], [data-plead], [data-pact], [data-handoff], [data-send], [data-pattern]')
     // После предъявления документа под указателем может оказаться даже верхняя панель.
     // Защищаем жест по месту его начала. Ручная прокрутка позволяет выбрать другую строку.
-    const desk = event.target instanceof Element && Boolean(event.target.closest(
-      '#investigate, dialog #back, dialog[data-mode=theory], dialog[data-mode=receipts]'))
-    const redraw = previous?.desk || previous?.phase === 'defense' || previous?.phase === 'dest' || previous?.phase === 'hunt:target3'
+    const replacesControls = event.target instanceof Element && Boolean(event.target.closest(
+      '#investigate, dialog #back, dialog[data-mode=theory], dialog[data-mode=receipts], '
+      + '[data-play-again], [data-return-original], dialog[data-mode=replay]'))
+    const redraw = previous?.replacesControls || previous?.phase === 'defense' || previous?.phase === 'dest' || previous?.phase === 'hunt:target3'
     // При смене фазы повтор может открыть и обычный элемент интерфейса, например журнал.
     // На сенсорном экране detail может вырасти до 3 уже на намеренном нажатии.
+    const inReplay = document.body.hasAttribute('data-in-replay')
+    const switchedCopy = previous && previous.inReplay !== inReplay
     const changedScene = previous && phase !== previous.phase
     const repeat = touch
-      ? previous?.touch && (changedScene || move || (redraw && previous.top === window.scrollY))
+      ? previous?.touch && (switchedCopy || changedScene || move || (redraw && previous.top === window.scrollY))
         && at - previous.at < 350 && Math.hypot(x - previous.x, y - previous.y) < 12
       : (move || redraw) && event.detail > 1
     if (repeat) {
       event.preventDefault()
       event.stopPropagation()
       // Браузер уже мог перевести фокус на следующую кнопку до события click.
-      if (changedScene) {
+      if (switchedCopy && !inReplay) {
+        moment.querySelector<HTMLElement>('[data-play-again]')?.focus({ preventScroll: true })
+      } else if (changedScene) {
         const title = after.hidden ? byId('hero') : moment.querySelector('h1')
         title?.focus({ preventScroll: true })
       }
       return
     }
-    previous = touch || event.detail ? { touch, x, y, at, phase, top: window.scrollY, desk } : undefined
+    previous = touch || event.detail ? { touch, x, y, at, phase, top: window.scrollY, replacesControls, inReplay } : undefined
     const target = event.target
     if (!event.isTrusted || !(target instanceof Element) || target.closest('#language, #audio-panel')) return
     if (target.closest('button, summary')) audio.unlock()
@@ -138,7 +144,7 @@ function play(game: ReturnType<typeof openGame>) {
   })
 
   function render(error?: Record<Language, string>, update?: HuntUpdate, events: GameEvent[] = []) {
-    const { view, revision, status } = game.current()
+    const { view, revision, status, replay } = game.current()
     const frame = projectScene(view)
     const hunt = frame.hunt
     const arriving = events.some(event => event.type === 'phase' && event.phase === frame.phase)
@@ -171,6 +177,7 @@ function play(game: ReturnType<typeof openGame>) {
 
     if (!update) closeBook()
     document.body.dataset.phase = frame.phase
+    document.body.toggleAttribute('data-in-replay', Boolean(replay))
     audio.scene(frame.phase)
     const turn = frame.phase === 'receive' || frame.phase === 'hunt:target3' || frame.phase === 'dest'
     after.classList.toggle('turning-active', turn)
@@ -239,10 +246,22 @@ function play(game: ReturnType<typeof openGame>) {
 
     function chapter(locale: Language) {
       document.title = chapterName(frame.phase, locale)
-      byId('act-name').textContent = document.title
+      const text = replayText[locale]
+      byId('act-name').textContent = replay ? text.copy + '  /  ' + document.title : document.title
       const restart = byId('new-game')
-      restart.textContent = huntText[locale].restart
-      restart.onclick = () => confirmRestart(reset, locale)
+      restart.toggleAttribute('data-return-original', Boolean(replay))
+      restart.textContent = replay ? text.back : huntText[locale].restart
+      function finish() {
+        if (game.returnToEnding(revision)) {
+          render()
+          moment.querySelector<HTMLElement>('[data-play-again]')?.focus({ preventScroll: true })
+        }
+      }
+      restart.onclick = () => {
+        if (!replay) confirmRestart(reset, locale)
+        else if (frame.phase === 'end') finish()
+        else leaveReplay(locale, finish)
+      }
     }
 
     const proceed = () => send({ type: 'continue' })
@@ -297,6 +316,18 @@ function play(game: ReturnType<typeof openGame>) {
         const scene = frame.verdict
           ? trial(revealed ? projectScene(view, true) : frame, reveal, question, proceed, hearing.draft, language)
           : trail(frame, events, choose, language)
+        if (frame.phase === 'end') {
+          if (replay) {
+            const report = comparison(replay, frame, language)
+            if (report) scene.prepend(report)
+          } else {
+            const saved = status !== 'blocked' && status !== 'unavailable'
+            const entry = replayEntry(language, saved, from => {
+              if (game.replay(from, revision)) render()
+            })
+            scene.querySelector('.trial-totals')?.after(entry)
+          }
+        }
         if (usable(portrait)) scene.prepend(portrait)
         if (usable(reaction)) scene.querySelector('[data-promise]')?.prepend(reaction)
         moment.replaceChildren(scene)
