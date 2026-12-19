@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { checkCasefallGraph, reportCasefallControls } from './CasefallCheck.mjs'
 import { checkHearingControls, checkHearingGraph, checkHiddenPair, checkIncomingMemo } from './HearingReplay.mjs'
+import { checkReadingGraph, reportReadingControls } from './ReadingCheck.mjs'
 import { checkReceiptsGraph } from './ReceiptsReplay.mjs'
 import { checkWindowControls, checkWindowGraph } from './WindowReplay.mjs'
 import { readGraph, replay } from './Replay.mjs'
@@ -302,6 +303,10 @@ try {
   assert.equal(casefallGraph.states.size, 105, 'Число состояний Casefall')
   assert.equal(casefallGraph.edges.size, 308, 'Число размеченных переходов Casefall')
   await checkCasefallGraph(casefallGraph, scratch)
+  const readingGraph = checkModel(scratch, jar, 'Reading', { fields: ['ended', 'page'], labels: true })
+  assert.equal(readingGraph.states.size, 6, 'Число состояний Reading')
+  assert.equal(readingGraph.edges.size, 36, 'Число размеченных переходов Reading')
+  checkReadingGraph(readingGraph)
   checkHiddenPair(runtime)
   checkIncomingMemo(runtime)
   checkSessionGraph(runtime, sessionGraph)
@@ -338,6 +343,8 @@ try {
     replayCaseEdges: replayCaseGraph.edges.size,
     casefallStates: casefallGraph.states.size,
     casefallEdges: casefallGraph.edges.size,
+    readingStates: readingGraph.states.size,
+    readingEdges: readingGraph.edges.size,
   }) + '\n')
   console.log(`TLC 1.7.4 · Game: ${gameGraph.states.size} состояние, ${pairs.size} пар, ${gameGraph.edges.size} размеченных переходов · 11 проверок прошли`)
   console.log(`TLC 1.7.4 · Session: ${sessionGraph.states.size} состояний, ${sessionGraph.edges.size} размеченных перехода · 5 проверок прошли`)
@@ -349,6 +356,7 @@ try {
   console.log('Receipts · сверены все 97 656 префиксов длиной от 0 до 7 действий')
   console.log(`TLC 1.7.4 · ReplayCase: ${replayCaseGraph.states.size} состояний, ${replayCaseGraph.edges.size} размеченных переходов · 11 проверок прошли`)
   console.log(`TLC 1.7.4 · Casefall: ${casefallGraph.states.size} состояний, ${casefallGraph.edges.size} размеченных переходов · 11 проверок прошли`)
+  console.log(`TLC 1.7.4 · Reading: ${readingGraph.states.size} состояний, ${readingGraph.edges.size} размеченных переходов · 8 проверок прошли`)
   console.log(`Движок · ${boards} досок, ${routes} маршрутов, ${trials} исхода суда`)
   console.log(`Охота · три выхода в ${exits} позициях без прежнего обещания с учётом ошибок, ${choices} маршрутов с судом и восстановлением`)
   console.log(`Сохранения · восстановлены представители ${representatives.size} состояния игры`)
@@ -382,6 +390,7 @@ try {
   console.log('Отрицательный контроль · ReplayGate обнаружил ранний показ исходного финала')
   console.log('Отрицательный контроль · ReplayOriginal обнаружил замену исходного финала результатом копии')
   reportCasefallControls()
+  reportReadingControls()
 } finally {
   rmSync(scratch, { recursive: true, force: true })
 }

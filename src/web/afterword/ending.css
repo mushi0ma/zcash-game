@@ -1,0 +1,127 @@
+.epilogue-frame {
+  --edge: 5.8vw;
+  --measure: min(44vw, 720px);
+  --direction: 90deg;
+  --night: #080e16;
+  position: relative;
+  isolation: isolate;
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 100%;
+  padding: clamp(24px, 5svh, 72px) var(--edge);
+  background: var(--night);
+  color: #fff2db;
+}
+.epilogue-frame:is([data-story=full], [data-story=needless]) {
+  --direction: 270deg;
+  --measure: min(41vw, 675px);
+  justify-content: flex-end;
+}
+.epilogue-art {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+}
+.epilogue-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--focus, 100%) 42%;
+}
+.epilogue-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(#04090e99, transparent 25%, transparent 78%, var(--night)),
+    linear-gradient(var(--direction), #060b13ed, #070d16c9 29%, #080e1666 51%, transparent 68%);
+}
+.epilogue-art[data-shot=damir-05] { --focus: 23%; }
+.epilogue-art[data-shot=damir-05] img { object-position: var(--focus) 66%; }
+.epilogue-art[data-shot=damir-witness] { --focus: 73%; }
+.epilogue-art[data-shot=court-04] { --focus: 7%; }
+.epilogue-frame[data-page="2"] [data-shot=court-04] img { transform-origin: 20% 43%; transform: scale(1.12); }
+.epilogue-art[data-shot=clip] { --focus: 0%; }
+.epilogue-art[data-shot=clip] img { transform-origin: 0 10%; transform: scale(1.65); }
+.epilogue-art[data-shot=pencil] img { transform-origin: 100% 60%; transform: scale(1.66); }
+.epilogue-art:is([data-shot=clip], [data-shot=pencil])::after {
+  background:
+    linear-gradient(var(--direction), #080e16f7, #090e15e8 37%, #131519ac 55%, transparent 72%),
+    linear-gradient(#060a1499, transparent 26%, transparent 72%, var(--night));
+}
+.epilogue-copy {
+  width: var(--measure);
+  text-shadow: 0 2px 8px #06070ac7;
+  overflow-wrap: anywhere;
+}
+.epilogue-overline {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  color: #ffda96;
+  font: 400 clamp(12px, 1vw, 16px)/1.5 var(--ui);
+  letter-spacing: .15em;
+  text-transform: uppercase;
+}
+.epilogue-overline::before { content: ''; width: 35px; height: 1px; background: currentColor; }
+.epilogue-title {
+  color: #ffe0a6;
+  font: 400 clamp(48px, 5.2vw, 96px)/1.02 var(--hand);
+  letter-spacing: -.02em;
+  margin: clamp(16px, 2.2svh, 28px) 0 12px;
+  text-wrap: balance;
+}
+.epilogue-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 1em;
+  font: 400 clamp(14px, 1.15vw, 19px)/1.5 var(--ui);
+  color: #d2d9dc;
+}
+.epilogue-facts b { font-weight: 400; color: #fff1d7; white-space: nowrap; }
+.epilogue-facts span + span { border-left: 1px solid #ead2a15e; padding-left: 1em; }
+.epilogue-voice {
+  font: 400 clamp(19px, 1.65vw, 32px)/1.54 var(--book);
+  margin-top: clamp(23px, 4svh, 50px);
+  min-height: 4.62em;
+  text-wrap: pretty;
+}
+@media (min-width: 801px) and (max-width: 1120px) {
+  .epilogue-frame .epilogue-copy { width: 46vw; }
+  .epilogue-art[data-shot=damir-witness] + .epilogue-copy .epilogue-voice { max-width: 34vw; }
+}
+@media (orientation: portrait) {
+  .epilogue-frame { display: block; padding: 0 0 16px; }
+  .epilogue-art { position: relative; height: clamp(180px, 45svh, 520px); }
+  .epilogue-frame .epilogue-art::after {
+    background: linear-gradient(#080e162e, transparent 16%, transparent 74%, var(--night));
+  }
+  .epilogue-art[data-shot=damir-05] img { object-position: 15% 58%; }
+  .epilogue-frame .epilogue-art[data-shot=damir-05]::after { background: linear-gradient(transparent 86%, var(--night)); }
+  .epilogue-art:is([data-shot=clip], [data-shot=pencil]) img { transform: scale(1.24); }
+  .epilogue-art[data-shot=clip] img { transform: scale(1.65); }
+  .epilogue-frame .epilogue-copy { width: auto; margin: 0 var(--edge); }
+  .epilogue-overline { font-size: 11px; }
+  .epilogue-title { font-size: clamp(35px, 9.7vw, 67px); margin: 11px 0 9px; }
+  .epilogue-voice { font-size: clamp(16px, 4.25vw, 23px); margin-top: 16px; min-height: 0; line-height: 1.5; }
+}
+@media (orientation: portrait) and (max-height: 650px) {
+  .epilogue-art { height: 34svh; }
+}
+@media (max-width: 380px) {
+  .epilogue-facts { font-size: 13px; column-gap: .75em; }
+  .epilogue-facts span + span { padding-left: .75em; }
+}
+@media (orientation: landscape) and (max-height: 620px), (orientation: landscape) and (max-width: 800px) {
+  .epilogue-frame { --edge: 4.4vw; padding-block: 12px; }
+  .epilogue-frame .epilogue-copy { width: 52vw; }
+  .epilogue-art[data-shot=damir-witness] + .epilogue-copy .epilogue-voice { max-width: 44vw; }
+  .epilogue-art[data-shot=damir-witness]::after { background: linear-gradient(90deg, #070c14ea, #070c14bc 46%, transparent 62%); }
+  .epilogue-overline { font-size: 11px; }
+  .epilogue-title { font-size: clamp(30px, 4.8vw, 46px); margin: 7px 0 5px; }
+  .epilogue-voice { font-size: 15px; line-height: 1.4; margin-top: 9px; min-height: 0; }
+  .epilogue-facts { font-size: 13px; }
+}

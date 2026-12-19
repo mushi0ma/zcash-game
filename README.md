@@ -59,6 +59,10 @@ Open the local address printed by Vite. Select **EN** or **RU** and start the hu
 
 Для начала нажмите «Начать охоту» и откройте платежи. В журнале выберите «Как продолжить». Меню открывает настройки звука и движения. Esc закрывает журнал, H скрывает текст сцены. [Управление и сохранения](docs/CLIENT.md) · [Панель отладки в режиме разработки](docs/DEBUG.md) · [Редактор звука](docs/SOUND.md)
 
+Open **Notes** at any point for the goal of the current scene and a short explanation of the evidence you can see. After a rejected email, check the reason and the remaining attempts. On the final screen, **Read epilogue** shows two scenes from your ending. Reading does not spend a turn or change the save. A replay can lead to a different ending.
+
+Кнопка «Записки» с рисунком блокнота открывает цель сцены и короткое пояснение. После ошибки в письме там же можно посмотреть причину отказа и число попыток. На итоговом экране выберите «Читать эпилог». [Подробнее о чтении и возврате в игру](docs/CLIENT.md#записки-и-эпилоги).
+
 ## 6. Testing
 
 Follow the [recorded route](docs/DEMO.md) in a fresh profile. Compare the two previously decrypted memos, hide them and challenge the first link. Expect **10 years and 0 TAZ**. The case review gives **9 years** for silence on that same path.
@@ -70,7 +74,7 @@ pnpm exec playwright install chromium
 pnpm check
 ```
 
-Expect a successful exit, nine [finite models](docs/FV.md) and passing [browser and CLI scenarios](quality/verify/features/README.md). Two optional tests are skipped in a clean checkout without the WASM build or local keys. [Verifying the public ledger](docs/DEMO.md#verify-the-public-ledger) requires Rust and does not require keys.
+Expect a successful exit, ten [finite models](docs/FV.md) and passing [browser and CLI scenarios](quality/verify/features/README.md). Two optional tests are skipped in a clean checkout without the WASM build or local keys. [Verifying the public ledger](docs/DEMO.md#verify-the-public-ledger) requires Rust and does not require keys.
 
 ## 7. Project Limitations
 
