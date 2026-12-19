@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import { loadData } from '../src/cli/data.ts'
 import { projectScene, view } from '../src/game/engine.ts'
 import { sceneAt } from '../src/game/scenes.ts'
+import { hearingTurn } from '../src/web/hearing-state.ts'
+import { hearingText, testimony } from '../src/web/hearing-text.ts'
 import { Session } from '../src/game/session.ts'
 
 const data = loadData()
@@ -117,4 +119,48 @@ test('для спорной суммы нужны обе видимые опер
   const hidden = projectScene(raw).disputes[0]
   assert.equal(hidden.pair, null)
   assert.equal(hidden.amounts, null)
+})
+
+test('одна попытка dispatch, даже при повторном входе в обработчик и одноимённых позициях', () => {
+  for (const index of [null, 0, 1]) {
+    const session = new Session(data)
+    const start = session.restore(saved(separate))
+    assert.ok(start.accepted)
+    const calls: unknown[] = []
+    const controller = hearingTurn(start.view.disputes, action => {
+      calls.push(action)
+      if (calls.length === 1) controller.step({ type: 'confirm' })
+      session.dispatch(action, start.revision)
+    })
+    for (const topic of ['witness', 'trail'] as const) {
+      controller.step({ type: 'ask', topic })
+      controller.step({ type: 'press' })
+      controller.step({ type: 'show', index: 0 })
+    }
+    controller.step({ type: 'select', index: 1 })
+    controller.step({ type: 'select', index })
+    assert.deepEqual(calls, [])
+    controller.step({ type: 'confirm' })
+    controller.step({ type: 'select', index: 0 })
+    controller.step({ type: 'confirm' })
+    assert.deepEqual(calls, [{ type: 'dispute', id: index === null ? null : start.view.disputes[index].id }])
+    assert.equal(session.export(), saved([...separate, ['dispute', index === null ? 0 : index + 1]]))
+  }
+})
+
+test('свидетель различает открытый путь, частичный вывод и совпадение сумм независимо от режима сравнения', () => {
+  const open = sceneAt('defense', data, { receive: 'fresh', dest: 'exchange', hide: 'public', key: 'incoming' })
+  const later = sceneAt('defense', data, { receive: 'same', dest: 'drop', hide: 'together', key: 'incoming', cash: 'later' })
+  const now = sceneAt('defense', data, { receive: 'same', dest: 'exchange', hide: 'together', key: 'incoming', cash: 'now' })
+  for (const language of ['ru', 'en'] as const) {
+    const t = hearingText[language]
+    for (const reveal of [false, true]) {
+      const given = projectScene(view(open, data), reveal)
+      assert.equal(testimony(given, 'trail', false, language), t.direct)
+      assert.equal(testimony(given, 'trail', true, language), t.open)
+      assert.ok(testimony(given, 'witness', false, language).includes(t.key.incoming))
+      assert.equal(testimony(projectScene(view(later, data), reveal), 'trail', false, language), t.indirect)
+      assert.equal(testimony(projectScene(view(now, data), reveal), 'trail', false, language), t.exchange)
+    }
+  }
 })

@@ -268,10 +268,10 @@ try {
   assert.equal(pactGraph.states.size, 36, 'Число состояний Pact')
   assert.equal(pactGraph.edges.size, 71, 'Число размеченных переходов Pact')
   const hearingGraph = checkModel(scratch, jar, 'Hearing', {
-    fields: ['topic', 'pressed', 'exhibited', 'choice', 'replies'], labels: true,
+    fields: ['topic', 'pressed', 'exhibited', 'choice', 'replies', 'witness', 'trail'], labels: true,
   })
-  assert.equal(hearingGraph.states.size, 91, 'Число состояний Hearing')
-  assert.equal(hearingGraph.edges.size, 427, 'Число размеченных переходов Hearing')
+  assert.equal(hearingGraph.states.size, 441, 'Число состояний Hearing')
+  assert.equal(hearingGraph.edges.size, 2049, 'Число размеченных переходов Hearing')
   checkHearingGraph(hearingGraph)
   checkHearingControls(hearingGraph)
   const runtime = await loadSession(root)
@@ -308,7 +308,7 @@ try {
   console.log(`TLC 1.7.4 · Session: ${sessionGraph.states.size} состояний, ${sessionGraph.edges.size} размеченных перехода · 5 проверок прошли`)
   console.log(`TLC 1.7.4 · Board: ${boardGraph.states.size} состояний, ${boardGraph.edges.size} размеченных переходов · 7 проверок прошли`)
   console.log(`TLC 1.7.4 · Pact: ${pactGraph.states.size} состояний, ${pactGraph.edges.size} размеченный переход · 6 проверок прошли`)
-  console.log(`TLC 1.7.4 · Hearing: ${hearingGraph.states.size} состояние, ${hearingGraph.edges.size} размеченных переходов · 6 проверок прошли`)
+  console.log(`TLC 1.7.4 · Hearing: ${hearingGraph.states.size} состояние, ${hearingGraph.edges.size} размеченных переходов · 8 проверок прошли`)
   console.log(`Движок · ${boards} досок, ${routes} маршрутов, ${trials} исхода суда`)
   console.log(`Охота · три выхода в ${exits} позициях без прежнего обещания с учётом ошибок, ${choices} маршрутов с судом и восстановлением`)
   console.log(`Сохранения · восстановлены представители ${representatives.size} состояния игры`)
@@ -326,6 +326,7 @@ try {
   console.log('Отрицательный контроль · OneReply обнаружил повторное подтверждение')
   console.log('Отрицательный контроль · Hearing обнаружил перестановку индексов возражений')
   console.log('Отрицательный контроль · DraftFields обнаружил исход спора в черновике')
+  console.log('Отрицательный контроль · NotesPersist обнаружил потерю протокола после возврата')
   console.log('Отрицательный контроль · HiddenPair обнаружил возврат скрытой пары в проекцию')
   console.log('Отрицательный контроль · IncomingMemo обнаружил подмену входящей записки исходящей в проекции')
 } finally {

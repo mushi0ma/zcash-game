@@ -106,11 +106,8 @@ function charges(verdict: Verdict, graph: Graph, name: Name, language: Language)
   for (const charge of verdict.charges) {
     const description = node('span', '', language === 'en' ? chargeNames[charge.id] : charge.name,
       node('small', '', text.status[charge.status] + ' · ' + pct(charge.confidence)))
-    if (!charge.edges.length) {
-      list.append(node('p', '', description))
-      continue
-    }
-    const entry = node('details', '', node('summary', '', description))
+    const entry = node('details', '', node('summary', '', description), node('p', '', text.grounds[charge.id]))
+    entry.dataset.charge = charge.id
     for (const [from, to] of charge.edges) {
       const paid = graph.payments.some(p => p.from === from && p.to === to)
       entry.append(node('p', '', name(from) + (paid ? ' → ' : ' ↔ ') + name(to)))
@@ -197,7 +194,8 @@ export function trial(frame: SceneView, onReveal: (show: boolean) => void, act: 
   if (frame.phase === 'end' && frame.yearsWithoutDispute !== null && frame.endingText) {
     const line = node('p', 'trial-ending', language === 'en' ? endings[verdict.ending] : frame.endingText)
     line.dataset.ending = verdict.ending
-    record.append(line)
+    record.append(node('h2', 'trial-outcome', text.outcome), line)
+    if (verdict.ending === 'needless' && frame.canReveal) record.append(node('p', 'hearing-note', text.separate))
     scene.append(lessons(frame, frame.yearsWithoutDispute, language))
   } else if (frame.canContinue) {
     const next = node('button', 'trial-next', text.review, icon('arrow'))

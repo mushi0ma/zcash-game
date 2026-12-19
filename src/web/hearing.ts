@@ -19,7 +19,8 @@ function button(text: string, run: () => void, css = 'hearing-action') {
 function jump(text: string, target: HTMLElement) {
   return button(text, () => {
     target.focus({ preventScroll: true })
-    target.scrollIntoView({ block: 'start' })
+    if (target.closest('.hearing-stage')) window.scrollTo(0, 0)
+    else target.scrollIntoView({ block: 'start' })
   }, 'hearing-jump')
 }
 
@@ -48,7 +49,7 @@ function position(frame: SceneView, draft: Draft, act: Act, language: Language) 
     }
     position.append(node('p', 'defense-line', t.case[item.kind][0]),
       node('p', 'defense-counter', node('strong', '', t.prosecutor + '  '), t.case[item.kind][1]))
-    if (frame.canReveal) position.append(node('p', 'defense-counter', t.reminder))
+    if (frame.canReveal) position.append(node('p', 'defense-counter', item.kind === 'key' ? t.readOnly : t.reminder))
     label = text.challenge + number(item.index)
   } else {
     position.append(node('p', 'defense-counter', t.empty))
@@ -176,12 +177,16 @@ export function hearing(frame: SceneView, name: (id: string) => string, act: Act
   line.append(nav, node('p', 'hearing-note', t.hint))
   stage.append(line)
   record.tabIndex = -1
-  if (topic) {
-    const notes = node('section', 'hearing-minutes', node('p', '', t.ask[topic]), node('p', '', testimony(frame, topic, false, language)))
-    if (pressed) notes.append(node('p', '', t.press[topic]), node('p', '', testimony(frame, topic, true, language)))
-    record.prepend(notes)
+  const transcript = node('div', 'hearing-transcript')
+  for (const line of ['witness', 'trail'] as const) {
+    const depth = draft.notes[line]
+    if (!depth) continue
+    const notes = node('section', 'hearing-minutes', node('p', '', t.ask[line]), node('p', '', testimony(frame, line, false, language)))
+    notes.dataset.testimony = line
+    if (depth === 2) notes.append(node('p', '', t.press[line]), node('p', '', testimony(frame, line, true, language)))
+    transcript.append(notes)
   }
-  record.prepend(tab(t.notes))
+  record.prepend(tab(t.notes), transcript)
   answer.position.append(node('div', 'hearing-links', jump(t.change, docs.heading), jump(t.return, reply)))
   docs.paper.append(jump(t.return, reply))
   const files = node('div', 'hearing-files', docs.paper, record)

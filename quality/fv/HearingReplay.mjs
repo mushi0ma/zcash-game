@@ -19,21 +19,25 @@ const steps = {
 const documents = ['first', 'second']
 function snapshot(draft) {
   // Не исключаем из сравнения незнакомые поля с исходом спора или скрытыми данными.
-  assert.deepEqual(Reflect.ownKeys(draft).sort(), ['exhibited', 'index', 'pressed', 'submitted', 'topic'], 'DraftFields: лишние или потерянные данные')
+  assert.deepEqual(Reflect.ownKeys(draft).sort(), ['exhibited', 'index', 'notes', 'pressed', 'submitted', 'topic'], 'DraftFields: лишние или потерянные данные')
   assert(Object.isFrozen(draft))
-  const { topic, pressed, exhibited, index, submitted } = draft
+  const { topic, pressed, exhibited, index, submitted, notes } = draft
+  assert(Object.isFrozen(notes))
+  assert.deepEqual(Reflect.ownKeys(notes).sort(), ['trail', 'witness'], 'DraftFields: в протоколе только уровни двух тем')
+  assert([0, 1, 2].includes(notes.witness) && [0, 1, 2].includes(notes.trail))
   assert([null, 'witness', 'trail'].includes(topic))
   assert.equal(typeof pressed, 'boolean')
   assert.equal(typeof submitted, 'boolean')
   assert([null, 0, 1].includes(exhibited))
   assert([undefined, null, 0, 1].includes(index))
   const choice = index === undefined ? '-' : index === null ? 'silence' : documents[index]
-  return [topic ?? '-', Number(pressed), exhibited === null ? '-' : documents[exhibited], choice, Number(submitted)].join('|')
+  return [topic ?? '-', Number(pressed), exhibited === null ? '-' : documents[exhibited], choice,
+    Number(submitted), notes.witness, notes.trail].join('|')
 }
 
 export function checkHearingGraph(graph, reduce = advance) {
   const start = initialHearing()
-  assert.equal(snapshot(start), '-|0|-|-|0')
+  assert.equal(snapshot(start), '-|0|-|-|0|0|0')
   const drafts = new Map([[snapshot(start), start]])
   const actual = new Set()
   for (const [from, draft] of drafts) {
@@ -47,6 +51,8 @@ export function checkHearingGraph(graph, reduce = advance) {
         if (next === draft) continue
       }
       const to = snapshot(next)
+      assert(next.notes.witness >= draft.notes.witness && next.notes.trail >= draft.notes.trail,
+        'NotesPersist: ' + action + ' удаляет полученные ответы')
       const transition = edge(from, to, draft.submitted ? 'RejectRepeat' : action)
       assert(graph.edges.has(transition), 'TLC Hearing: ' + transition)
       actual.add(transition)
@@ -70,6 +76,8 @@ export function checkHearingControls(graph) {
     ? Object.freeze({ ...next, index: 1 - step.index }) : next, /^TLC Hearing: .*SelectFirst/)
   reject((draft, step, next) => step.type === 'show' && next !== draft
     ? Object.freeze({ ...next, verdict: 'won' }) : next, /^DraftFields:/)
+  reject((draft, step, next) => step === steps.Back && draft.pressed && !draft.submitted
+    ? Object.freeze({ ...next, notes: initialHearing().notes }) : next, /^NotesPersist: Back/)
 }
 
 export function checkHiddenPair({ data, view, projectScene }) {

@@ -126,6 +126,18 @@ async function hearing({ page, open, read }, requireThat, verifyEnglishScreen, {
   await phase('defense')
   await verifyEnglishScreen(page, requireThat)
   await position(answer)
+  const expected = answer === 'silent' ? 'I have no objection.' : await q('[data-dispute][aria-pressed=true] > span:last-child')
+    .evaluate(item => item.firstChild.textContent)
+  requireThat((await q('[data-position]').innerText()).toLowerCase().includes(expected.toLowerCase()),
+    'Лист защиты показывает другой тезис после смены языка.')
+  if (key === 'refuse' && (answer === 0 || answer === 1)) {
+    for (const line of ['witness', 'trail']) {
+      requireThat(await q('[data-testimony=' + line + '] p').count() === 4,
+        'Протокол потерял вопрос или уточнение после смены темы.')
+    }
+  }
+  await use('[data-charge=group] summary')
+  requireThat(await q('[data-charge=group] p').first().isVisible(), 'У сговора нет пояснения.')
   await publicOnly()
   requireThat(await writes() === 0 && await saved() === before, 'До подтверждения допрос записал ход.')
   if (mobile) await doubleTap(page, plead, requireThat)
@@ -135,7 +147,16 @@ async function hearing({ page, open, read }, requireThat, verifyEnglishScreen, {
   for (const expectedWrites of [1, 0]) {
     if (!expectedWrites) await page.reload()
     await phase('court')
+    requireThat(!await q('#feedback').isVisible(), 'После подтверждения отклонена лишняя команда суда.')
     await publicOnly()
+    const ruling = q('.hearing-ruling')
+    if (answer === 'silent') requireThat(!await ruling.count(), 'Суд приписал молчанию возражение.')
+    else {
+      const decision = await ruling.innerText()
+      requireThat(decision.includes(expected), 'Суд рассмотрел другую улику.')
+      const lost = years === 8 ? 'Conspiracy' : years < 8 ? 'Money laundering' : null
+      if (lost) requireThat(decision.includes(lost), 'Названо неверное снятое обвинение.')
+    }
     requireThat(await writes() === expectedWrites && await saved() === JSON.stringify(start),
       'Подтверждение или восстановление записало лишний ход либо неверный индекс возражения.')
     requireThat(!await q('[data-plead],[data-ask],[data-place]').count() && await q('[data-years]').isVisible()

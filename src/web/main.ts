@@ -7,7 +7,7 @@ import { openGame } from './game-save.ts'
 import { turning } from './turning.ts'
 import { huntText } from './hunt/text.ts'
 import { messages } from './hunt/letter.ts'
-import { advance, initialHearing, type Step } from './hearing-state.ts'
+import { hearingTurn, type Step } from './hearing-state.ts'
 import { trial } from './trial.ts'
 import { icon } from './elements.ts'
 import { trail, chapterName } from './trail.ts'
@@ -105,7 +105,8 @@ function play(game: ReturnType<typeof openGame>) {
     // При смене фазы повтор может открыть и обычный элемент интерфейса, например журнал.
     // На сенсорном экране detail может вырасти до 3 уже на намеренном нажатии.
     const repeat = touch
-      ? previous && (phase !== previous.phase || move || (edit && previous.top === window.scrollY)) && at - previous.at < 350 && Math.hypot(x - previous.x, y - previous.y) < 12
+      ? previous && (phase !== previous.phase || move || (edit && previous.top === window.scrollY))
+        && at - previous.at < 350 && Math.hypot(x - previous.x, y - previous.y) < 12
       : move && event.detail > 1
     if (repeat) {
       event.preventDefault()
@@ -244,23 +245,13 @@ function play(game: ReturnType<typeof openGame>) {
       }
       draw()
     } else {
-      function answer(index: number | null) {
-        if (index === null) send({ type: 'dispute', id: null })
-        else if (view.disputes[index]) send({ type: 'dispute', id: view.disputes[index].id })
-      }
-      let draft = initialHearing()
+      const hearing = hearingTurn(view.disputes, send)
       function question(step: Step) {
         if (game.current().revision !== revision) return
-        const next = advance(draft, step, frame.disputes.length)
-        if (next.submitted && next !== draft && next.index !== undefined) {
-          draft = next
-          answer(next.index)
-          return
-        }
-        if (draft !== next) {
-          draft = next
-          draw()
-        }
+        const before = hearing.draft
+        hearing.step(step)
+        if (hearing.draft.submitted) return
+        if (hearing.draft !== before) draw()
         const selector = step.type === 'select' ? '[data-position] h2' : '[data-reply]'
         const focus = moment.querySelector<HTMLElement>(selector)
         focus?.focus({ preventScroll: true })
@@ -286,7 +277,7 @@ function play(game: ReturnType<typeof openGame>) {
         const ledger = moment.querySelector<HTMLDetailsElement>('.trial-ledger')
         const scroll = ledger?.open ? ledger.scrollTop : null
         const scene = frame.verdict
-          ? trial(revealed ? projectScene(view, true) : frame, reveal, question, proceed, draft, language)
+          ? trial(revealed ? projectScene(view, true) : frame, reveal, question, proceed, hearing.draft, language)
           : trail(frame, events, choose, language)
         if (usable(portrait)) scene.prepend(portrait)
         if (usable(reaction)) scene.querySelector('[data-promise]')?.prepend(reaction)
