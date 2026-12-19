@@ -13,6 +13,7 @@ export function audioChecks(requireThat) {
 async function run({ page, open }, requireThat, mode) {
   const desktop = mode === 'play'
   await page.setViewportSize(desktop ? { width: 1440, height: 900 } : { width: 320, height: 568 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   const requests = []
   page.on('request', request => {
     const path = new URL(request.url()).pathname
@@ -79,9 +80,13 @@ async function run({ page, open }, requireThat, mode) {
   for (const selector of ['[data-dispute=silent]', '[data-plead]', '[data-next]']) await click(selector)
   await q('body[data-phase=end] [data-ending]').waitFor()
   const played = await log()
-  const files = mode === 'muted' ? [] : ['court.ogg', 'evidence-open.wav', 'investigation.ogg']
+  const files = mode === 'muted' ? [] : ['court.ogg', 'evidence-open.wav', 'investigation.ogg', 'verdict-print.wav', 'verdict-stamp.wav']
   requireThat(requests.sort().join() === files.join(), 'Ожидалась одна загрузка на файл и ни одной в тихом режиме.')
-  requireThat(played.length === (desktop ? 3 : 0), 'Лишний запуск записи или перезапуск музыки.')
+  if (desktop) {
+    const hits = played.filter(s => !s.loop).map(s => Math.round(s.seconds * 1000))
+    requireThat(hits.join() === '560,320,500', 'Ожидались лист, впечатка срока и штамп по одному разу.')
+  }
+  requireThat(played.length === (desktop ? 5 : 0), 'Лишний запуск записи или перезапуск музыки.')
   const final = await save()
   await page.reload()
   previousTap = -Infinity
