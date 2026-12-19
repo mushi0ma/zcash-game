@@ -99,15 +99,16 @@ function play(game: ReturnType<typeof openGame>) {
     const phase = document.body.dataset.phase
     const move = event.target instanceof Element && event.target.closest(
       '[data-choice], [data-next], [data-plead], [data-pact], [data-handoff], [data-send], [data-pattern]')
-    // После прокрутки разные документы могут оказаться под пальцем в одной точке экрана.
-    const trialControl = event.target instanceof Element && event.target.closest('.trial button, .trial summary')
+    // После предъявления документа под указателем может оказаться даже верхняя панель.
+    // Защищаем жест по месту его начала. Ручная прокрутка позволяет выбрать другую строку.
+    const hearingGesture = previous?.phase === 'defense'
     // При смене фазы повтор может открыть и обычный элемент интерфейса, например журнал.
     // На сенсорном экране detail может вырасти до 3 уже на намеренном нажатии.
     const changedScene = previous && phase !== previous.phase
     const repeat = touch
-      ? previous?.touch && (changedScene || move || (trialControl && previous.top === window.scrollY))
+      ? previous?.touch && (changedScene || move || (hearingGesture && previous.top === window.scrollY))
         && at - previous.at < 350 && Math.hypot(x - previous.x, y - previous.y) < 12
-      : (move || trialControl || (phase === 'court' && changedScene)) && event.detail > 1
+      : (move || hearingGesture) && event.detail > 1
     if (repeat) {
       event.preventDefault()
       event.stopPropagation()

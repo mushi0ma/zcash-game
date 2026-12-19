@@ -83,6 +83,12 @@ async function hearing({ page, open, read }, requireThat, verifyEnglishScreen, {
     requireThat(box, 'Нет кнопки для вопроса о деньгах.')
     await page.mouse.dblclick(Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2), { delay: 18 })
     requireThat(await q('[data-press]').isVisible() && !await writes(), 'Второй щелчок сам задал следующий вопрос.')
+    await use('[data-press]')
+    for (const target of ['#sound-settings', '#language-en']) {
+      await overlap(page, q('[data-show="0"]'), q(target), requireThat)
+      requireThat(!await q('dialog[open]').count() && await q('html').getAttribute('lang') === 'ru'
+        && await q('[data-place]').isVisible() && !await writes(), 'Второй щелчок по документу сработал в верхней панели.')
+    }
     await use('[data-back]')
     await page.setViewportSize({ width: 1440, height: 900 })
   }
@@ -184,6 +190,25 @@ async function hearing({ page, open, read }, requireThat, verifyEnglishScreen, {
     'Суд после допроса показал неверный срок, остаток или повторный ответ.')
   }
   return { key, answer, input, years, kept, restored: true }
+}
+
+// Position the visible exhibit over the future location of the chapter bar.
+async function overlap(page, exhibit, header, requireThat) {
+  const target = await header.boundingBox()
+  const button = await exhibit.boundingBox()
+  requireThat(target && button, 'Улика или верхняя панель скрыта.')
+  const left = Math.max(target.x, button.x)
+  const right = Math.min(target.x + target.width, button.x + button.width)
+  const x = Math.round((left + right) / 2)
+  const y = Math.round(target.y + target.height / 2)
+  requireThat(right > left && y > 0, 'Не удалось воспроизвести пересечение с верхней панелью.')
+  const ready = await exhibit.evaluate((el, point) => {
+    const rect = el.getBoundingClientRect()
+    window.scrollBy(0, rect.top + rect.height / 2 - point.y)
+    return el.contains(document.elementFromPoint(point.x, point.y))
+  }, { x, y })
+  requireThat(ready, 'Исходный щелчок должен попадать в документ.')
+  await page.mouse.dblclick(x, y, { delay: 18 })
 }
 
 async function doubleTap(page, button, requireThat) {
