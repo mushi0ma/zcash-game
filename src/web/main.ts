@@ -100,14 +100,13 @@ function play(game: ReturnType<typeof openGame>) {
     const move = event.target instanceof Element && event.target.closest(
       '[data-choice], [data-next], [data-plead], [data-pact], [data-handoff], [data-send], [data-pattern]')
     // После прокрутки разные документы могут оказаться под пальцем в одной точке экрана.
-    const edit = event.target instanceof Element && event.target.closest(
-      '[data-ask], [data-place], [data-show], [data-press], [data-back], [data-dispute], [data-silence]')
+    const trialControl = event.target instanceof Element && event.target.closest('.trial button, .trial summary')
     // При смене фазы повтор может открыть и обычный элемент интерфейса, например журнал.
     // На сенсорном экране detail может вырасти до 3 уже на намеренном нажатии.
     const repeat = touch
-      ? previous && (phase !== previous.phase || move || (edit && previous.top === window.scrollY))
+      ? previous && (phase !== previous.phase || move || (trialControl && previous.top === window.scrollY))
         && at - previous.at < 350 && Math.hypot(x - previous.x, y - previous.y) < 12
-      : move && event.detail > 1
+      : (move || trialControl) && event.detail > 1
     if (repeat) {
       event.preventDefault()
       event.stopPropagation()

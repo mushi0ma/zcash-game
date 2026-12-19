@@ -74,6 +74,18 @@ async function hearing({ page, open, read }, requireThat, verifyEnglishScreen, {
   requireThat(await plead.isDisabled() && await q('[data-ask=witness]').isVisible() && await q('[data-ask=trail]').isVisible(),
     'Защита должна начинаться с двух вопросов без выбранного ответа.')
 
+  if (input === 'mouse') {
+    await page.setViewportSize({ width: 768, height: 1024 })
+    await page.evaluate(() => document.fonts.ready)
+    const ask = q('[data-ask=trail]')
+    await ask.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    const box = await ask.boundingBox()
+    requireThat(box, 'Нет кнопки для вопроса о деньгах.')
+    await page.mouse.dblclick(Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2), { delay: 18 })
+    requireThat(await q('[data-press]').isVisible() && !await writes(), 'Второй щелчок сам задал следующий вопрос.')
+    await use('[data-back]')
+    await page.setViewportSize({ width: 1440, height: 900 })
+  }
   if (key === 'refuse') {
     requireThat(!await q('[data-reveal]').count(), 'При отказе в ключе доступно раскрытие.')
     await use('[data-ask=witness]')
