@@ -9,7 +9,7 @@
 import { addrId, buildGraph, cluster, payees, type TimedTx } from '../core/graph.ts'
 import { visibleSteps, withTxs, type ShownStep } from '../core/story.ts'
 import type { CaseFile, Disclosure, Graph, PublicTx, Step } from '../core/types.ts'
-import { DECISIONS, EVIDENCE, HUNT_DAYS, MAX_TRIES, TIME, TRUST, type Choices, type DecisionId, type TargetId } from './content.ts'
+import { DECISIONS, EVIDENCE, HUNT_DAYS, MAX_TRIES, TIME, TRUST, type ChargeId, type Choices, type DecisionId, type TargetId } from './content.ts'
 import { courtFile, disputable, judge, lessonSummary, policeFile, progress, type Dispute, type DisputeResult, type Lesson, type Progress, type Verdict } from './court.ts'
 
 export { projectScene, type SceneView } from './projection.ts'
@@ -379,6 +379,10 @@ export interface View {
   progress: Progress | null
   /** Какие улики можно оспорить. Только в фазе defense. */
   disputes: Dispute[]
+  /** Какой доступ получил Дамир. Только с момента защиты. */
+  access: NonNullable<Choices['key']> | null
+  /** Выбранная позиция и обвинения, которые после неё перестали быть доказанными. */
+  challenged: (Pick<Dispute, 'kind' | 'text'> & { index: number; weakened: ChargeId[] }) | null
   /** В фазе defense это позиция обвинения, в court и end приговор. */
   verdict: Verdict | null
   /** Срок для сравнения в финале при тех же письмах и решениях без возражения. */
@@ -405,6 +409,18 @@ export function view(s: GameState, d: GameData): View {
     }) }
   }
   const summary = s.phase === 'end' ? lessonSummary(s, d) : null
+  const challengedId = s.phase === 'court' || s.phase === 'end' ? s.dispute : null
+  const list = s.phase === 'defense' || challengedId !== null ? disputable(s, d) : []
+  const index = list.findIndex(item => item.id === challengedId)
+  const verdict = over ? judge(s, d) : null
+  let challenged: View['challenged'] = null
+  if (verdict && index >= 0) {
+    const { kind, text } = list[index]
+    const proven = new Set(verdict.charges.filter(c => c.status === 'proven').map(c => c.id))
+    const weakened = judge({ ...s, dispute: null }, d).charges
+      .filter(c => c.status === 'proven' && !proven.has(c.id)).map(c => c.id)
+    challenged = { index, kind, text, weakened }
+  }
 
   return {
     phase: s.phase,
@@ -439,8 +455,10 @@ export function view(s: GameState, d: GameData): View {
     trust: trustOf(s),
     time: hunting ? null : timeOf(s),
     progress: hunting ? null : progress(s, d),
-    disputes: s.phase === 'defense' ? disputable(s, d).map(({ id, text, a, b }) => ({ id, text, a, b })) : [],
-    verdict: over ? judge(s, d) : null,
+    disputes: s.phase === 'defense' ? list.map(({ id, kind, text, a, b }) => ({ id, kind, text, a, b })) : [],
+    access: over ? key ?? null : null,
+    challenged,
+    verdict,
     yearsWithoutDispute: summary?.yearsWithoutDispute ?? null,
     lessons: summary ? structuredClone(summary.lessons) : [],
   }

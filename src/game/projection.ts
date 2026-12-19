@@ -1,9 +1,19 @@
-import type { NodeId } from '../core/types.ts'
+import type { Graph, NodeId } from '../core/types.ts'
 import { DECISIONS, ENDINGS } from './content.ts'
 import type { Hunt, View } from './engine.ts'
 
 type Pair = [NodeId, NodeId]
 export type SceneView = ReturnType<typeof projectScene>
+
+/** Пара отсортирована по id. Направление дают только публичные платежи по этим двум операциям. */
+function publicAmounts(graph: Graph, pair: Pair) {
+  const deposits = graph.payments.filter(p => p.source === 'public' && pair.includes(p.to))
+  if (deposits.length !== 1) return null
+  const [deposit] = deposits
+  const outputs = graph.payments.filter(p => p.source === 'public' && p.from !== deposit.to && pair.includes(p.from))
+  if (!outputs.length) return null
+  return { deposit: deposit.value, withdrawal: outputs.reduce((sum, p) => sum + p.value, 0) }
+}
 
 /** Порядок обнаружения восстанавливается из открытых адресов даже после вставки более раннего платежа. */
 function huntLabels(hunt: Hunt) {
@@ -46,9 +56,10 @@ export function projectScene(view: View, reveal = false) {
     return result
   }
 
-  const disputes = view.disputes.map(({ a, b, text }, index) => {
+  const disputes = view.disputes.map(({ a, b, kind, text }, index) => {
     const pair: Pair | null = nodes.has(a) && nodes.has(b) && linked(a, b) ? [a, b] : null
-    return { index, text, pair }
+    const amounts = kind === 'amount' && pair ? publicAmounts(graph, pair) : null
+    return { index, kind, text, pair, amounts }
   })
   const verdict = view.verdict && {
     ...view.verdict,
@@ -69,6 +80,7 @@ export function projectScene(view: View, reveal = false) {
     target: view.target, decision: view.decision, account: view.account, destination: view.destination,
     hunt: view.hunt && { ...view.hunt, labels: huntLabels(view.hunt) },
     canContinue: view.canContinue, trust: view.trust, time: view.time, progress: view.progress,
-    disputes, verdict, endingText, yearsWithoutDispute: view.yearsWithoutDispute, lessons,
+    disputes, access: view.access, challenged: view.challenged, verdict, endingText,
+    yearsWithoutDispute: view.yearsWithoutDispute, lessons,
   })
 }

@@ -51,6 +51,10 @@ test('одинаковая подпись двух улик сохраняет �
   assert.equal(matches.length, 2)
   assert.ok(matches.every(d => d.pair && !('id' in d)))
   assert.notDeepEqual(matches[0].pair, matches[1].pair)
+  assert.deepEqual(matches.map(d => d.amounts), [
+    { deposit: 785_000, withdrawal: 770_000 },
+    { deposit: 1_185_000, withdrawal: 1_170_000 },
+  ])
   const years = matches.map(({ index }) => {
     const reply = act(state, { type: 'dispute', id: raw.disputes[index].id }, data)
     return view(reply.state, data).verdict?.years
@@ -100,9 +104,15 @@ test('каждая защита проецирует только улики и 
       assert.deepEqual(scene.graph, graph)
       const ids = new Set(graph.nodes.map(n => n.id))
       const connections = new Set(graph.links.flatMap(({ a, b }) => [a + '|' + b, b + '|' + a]))
-      assert.deepEqual(scene.disputes, raw.disputes.map(({ a, b, text }, index) => ({
-        index, text, pair: ids.has(a) && ids.has(b) && connections.has(a + '|' + b) ? [a, b] : null,
+      assert.deepEqual(scene.disputes.map(({ amounts, ...item }) => item), raw.disputes.map(({ a, b, kind, text }, index) => ({
+        index, kind, text, pair: ids.has(a) && ids.has(b) && connections.has(a + '|' + b) ? [a, b] : null,
       })))
+      assert.equal(scene.access, choices.key)
+      assert.equal(scene.challenged, null)
+      for (const item of scene.disputes) {
+        if (item.kind === 'amount') assert.ok(item.pair && item.amounts)
+        else assert.equal(item.amounts, null)
+      }
       for (const p of graph.payments) connections.add(p.from + '|' + p.to)
       assert.ok(scene.verdict && raw.verdict)
       for (const [i, charge] of raw.verdict.charges.entries()) {

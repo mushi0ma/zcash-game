@@ -7,6 +7,7 @@ import { openGame } from './game-save.ts'
 import { turning } from './turning.ts'
 import { huntText } from './hunt/text.ts'
 import { messages } from './hunt/letter.ts'
+import { advance, initialHearing, type Step } from './hearing-state.ts'
 import { trial } from './trial.ts'
 import { icon } from './elements.ts'
 import { trail, chapterName } from './trail.ts'
@@ -91,17 +92,20 @@ function play(game: ReturnType<typeof openGame>) {
   }
 
   // Второе касание может прийти уже в другую сцену, в том числе после закрытия dialog.
-  let previous: { x: number; y: number; at: number; phase: string | undefined } | undefined
+  let previous: { x: number; y: number; at: number; phase: string | undefined; top: number } | undefined
   document.addEventListener('click', event => {
     const { clientX: x, clientY: y, timeStamp: at } = event
     const touch = event instanceof PointerEvent && event.pointerType === 'touch'
     const phase = document.body.dataset.phase
     const move = event.target instanceof Element && event.target.closest(
       '[data-choice], [data-next], [data-plead], [data-pact], [data-handoff], [data-send], [data-pattern]')
+    // После прокрутки разные документы могут оказаться под пальцем в одной точке экрана.
+    const edit = event.target instanceof Element && event.target.closest(
+      '[data-ask], [data-place], [data-show], [data-press], [data-back], [data-dispute], [data-silence]')
     // При смене фазы повтор может открыть и обычный элемент интерфейса, например журнал.
     // На сенсорном экране detail может вырасти до 3 уже на намеренном нажатии.
     const repeat = touch
-      ? previous && (phase !== previous.phase || move) && at - previous.at < 350 && Math.hypot(x - previous.x, y - previous.y) < 12
+      ? previous && (phase !== previous.phase || move || (edit && previous.top === window.scrollY)) && at - previous.at < 350 && Math.hypot(x - previous.x, y - previous.y) < 12
       : move && event.detail > 1
     if (repeat) {
       event.preventDefault()
@@ -113,11 +117,11 @@ function play(game: ReturnType<typeof openGame>) {
       }
       return
     }
-    previous = touch ? { x, y, at, phase } : undefined
+    previous = touch ? { x, y, at, phase, top: window.scrollY } : undefined
     const target = event.target
     if (!event.isTrusted || !(target instanceof Element) || target.closest('#language, #audio-panel')) return
     if (target.closest('button, summary')) audio.unlock()
-    if (target.closest('[data-case], .trial-ledger:not([open]) > summary, .trial-charges details:not([open]) > summary')) {
+    if (target.closest('[data-case], [data-show], .trial-ledger:not([open]) > summary, .trial-charges details:not([open]) > summary')) {
       audio.evidence()
     }
   }, true)
@@ -244,7 +248,27 @@ function play(game: ReturnType<typeof openGame>) {
         if (index === null) send({ type: 'dispute', id: null })
         else if (view.disputes[index]) send({ type: 'dispute', id: view.disputes[index].id })
       }
-      const draft: { index?: number | null } = {}
+      let draft = initialHearing()
+      function question(step: Step) {
+        if (game.current().revision !== revision) return
+        const next = advance(draft, step, frame.disputes.length)
+        if (next.submitted && next !== draft && next.index !== undefined) {
+          draft = next
+          answer(next.index)
+          return
+        }
+        if (draft !== next) {
+          draft = next
+          draw()
+        }
+        const selector = step.type === 'select' ? '[data-position] h2' : '[data-reply]'
+        const focus = moment.querySelector<HTMLElement>(selector)
+        focus?.focus({ preventScroll: true })
+        const stage = moment.querySelector<HTMLElement>('.hearing-stage')
+        if (step.type !== 'select' && stage && stage.offsetHeight <= window.innerHeight) window.scrollTo(0, 0)
+        else focus?.scrollIntoView({ block: 'start' })
+        if (previous) previous.top = window.scrollY
+      }
       const pact = events.find(event => event.type === 'pact')
       const portrait = frame.phase === 'key' ? stillFrame('damir-05') : null
       const reaction = pact && pact.status !== 'pending' ? stillFrame(`damir-${pact.status}`) : null
@@ -262,7 +286,7 @@ function play(game: ReturnType<typeof openGame>) {
         const ledger = moment.querySelector<HTMLDetailsElement>('.trial-ledger')
         const scroll = ledger?.open ? ledger.scrollTop : null
         const scene = frame.verdict
-          ? trial(revealed ? projectScene(view, true) : frame, reveal, answer, proceed, draft, language)
+          ? trial(revealed ? projectScene(view, true) : frame, reveal, question, proceed, draft, language)
           : trail(frame, events, choose, language)
         if (usable(portrait)) scene.prepend(portrait)
         if (usable(reaction)) scene.querySelector('[data-promise]')?.prepend(reaction)
