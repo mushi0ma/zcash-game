@@ -101,8 +101,15 @@ async function verifyWindow({ page, open, read }, requireThat, verifyEnglishScre
   'В деле нет открытых платежей или появились сведения третьей цели, ключа либо учебной цепочки.')
   await page.keyboard.press('Escape')
 
+  const positions = () => q('[data-choice]').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().top))
+  const initial = await positions()
   const preview = async id => {
     await journal('dest', 1)
+    if (await q('html').getAttribute('lang') === 'en') {
+      const current = await positions()
+      requireThat(initial.length === 2 && current.length === 2 && current.every((top, i) => Math.abs(top - initial[i]) < 1),
+        'При просмотре цены кнопки каналов сместились.')
+    }
     const cost = await q('[data-cost="' + id + '"]').innerText()
     requireThat(await q('[data-choice][aria-pressed=true]').getAttribute('data-choice') === id
       && await q('[data-confirm-dest="' + id + '"]').isVisible()
