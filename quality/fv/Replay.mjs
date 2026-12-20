@@ -2,9 +2,11 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isMainThread, parentPort, workerData } from 'node:worker_threads'
+import { pronouncement, publicEpisodes } from '../../src/web/casefall/model.ts'
 import { checkChoiceRoutes, checkDelegate, checkPriorLetters, patternPath } from './HuntReplay.mjs'
 import { checkPromise } from './PactReplay.mjs'
 
+const day = new Intl.DateTimeFormat('ru-RU', { timeZone: 'UTC' })
 const gameFields = ['phase', 'misses', 'hide', 'key', 'account', 'cash', 'access', 'replies', 'preview', 'advance']
 const encode = (fields, record) => fields.map((field) => record[field] ?? '-').join('|')
 export const edge = (from, to, label) => label ? from + ' → ' + label + ' → ' + to : from + ' → ' + to
@@ -60,6 +62,7 @@ export async function replay({ root, edges, firstMisses, profiles = [], disclosu
   const { act, view, newGame, stepsOf, projectScene, InvalidAction } = await import(pathToFileURL(join(root, 'src/game/engine.ts')))
   const { DECISIONS, ENDINGS } = await import(pathToFileURL(join(root, 'src/game/content.ts')))
   const data = await loadRecordedData(root)
+  const episodes = publicEpisodes(data)
   const { Session } = await import(pathToFileURL(join(root, 'src/game/session.ts')))
   const seen = new Set()
   const actual = new Set()
@@ -303,7 +306,12 @@ export async function replay({ root, edges, firstMisses, profiles = [], disclosu
     const choices = current.state.choices
     assert.equal(Object.hasOwn(choices, 'account'), choices.hide !== 'public' && choices.key === 'full')
     assert.equal(Object.hasOwn(choices, 'cash'), choices.hide !== 'public')
-    const ids = stepsOf(current.state, data).map((item) => item.id)
+    const steps = stepsOf(current.state, data)
+    const ids = steps.map((item) => item.id)
+    // Берём только эту ветку, независимо от списка всех возможных платежей в клиенте.
+    const losses = steps.filter(step => step.when.some(fact => fact.startsWith('robbed:')))
+    assert.equal(losses.length, 2)
+    const days = losses.map(step => day.format(new Date(step.storyTime)))
     assert(['accomplice_share', 'accomplice_asks'].every((id) => ids.includes(id)))
     assert.equal(ids.filter((id) => id.startsWith('later_')).length, choices.cash === 'later' ? current.view.time : 0)
 
@@ -320,7 +328,8 @@ export async function replay({ root, edges, firstMisses, profiles = [], disclosu
 
       const verdict = court.view.verdict
       assert.deepEqual(verdict, end.view.verdict)
-      assert.equal(projectScene(court.view).endingText, null, 'Разбор до окончания суда')
+      const announced = projectScene(court.view)
+      assert.equal(announced.endingText, null, 'Разбор до окончания суда')
       const summary = projectScene(end.view)
       assert.equal(summary.endingText, ENDINGS[verdict.ending])
       assert.deepEqual(summary.lessons, end.view.lessons.map(lesson => ({
@@ -331,6 +340,17 @@ export async function replay({ root, edges, firstMisses, profiles = [], disclosu
       })), 'Разбор должен называть именно принятые решения')
       assert(verdict.years >= 2 && verdict.years <= 10)
       if (pick === null) silent = end.view
+      // Сверяем штрихи с реальным приговором при молчании, без чтения challenged.weakened.
+      const charges = verdict.charges.map(({ id, status }) => ({
+        id, status, struck: status !== 'proven' && silent.verdict.charges.some(c => c.id === id && c.status === 'proven'),
+      }))
+      for (const language of ['ru', 'en']) {
+        const amounts = losses.map(step => (language === 'ru' ? step.taz.replace('.', ',') : step.taz) + ' TAZ')
+        assert.deepEqual(pronouncement(announced, episodes, language), {
+          kind: 'verdict', years: verdict.years, kept: verdict.money.kept,
+          key: choices.key, previous: choices.account === 'move', charges, days, amounts,
+        }, 'Casefall: расхождение с делом ' + language + ' · ' + court.model)
+      }
       assert.equal(end.view.yearsWithoutDispute, silent.verdict.years, 'База сравнения при молчании')
       assert.deepEqual(end.view.lessons, silent.lessons, 'Возражение не меняет набор альтернатив')
       for (const lesson of end.view.lessons) {

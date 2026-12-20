@@ -20,6 +20,7 @@ export function startDesk(target: Victim, hunt: Hunt): Draft {
 type Controls = {
   review: () => void
   evidence: () => void
+  matchPair: (picks: readonly string[]) => void
   send: (action: Action) => void
 }
 
@@ -59,10 +60,11 @@ export function showDesk(page: HTMLElement, hunt: Hunt, draft: Draft, language: 
       const id = serial(tx)
       const pinned = picks.includes(tx.txid)
       const pick = button('slip', id, () => {
-        if (!pinned) controls.evidence()
         stack.pick(tx.txid)
+        if (!pinned) controls.evidence()
         slips(stack)
         body.querySelector<HTMLElement>('[data-slip="' + id + '"]')?.focus({ preventScroll: true })
+        if (!pinned && stack.state.kind === 'pair') controls.matchPair(stack.state.picks)
       }, node('b', '', id), node('time', '', date(tx)))
       pick.setAttribute('aria-pressed', String(pinned))
       rail.append(pick)

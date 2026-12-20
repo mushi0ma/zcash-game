@@ -7,6 +7,7 @@
 
 import type { GameEvent } from '../game/engine.ts'
 import { AMBIENCE, EFFECTS, effectsFor, type Ambience, type AmbienceId, type Effect, type EffectId, type SoundFile } from './sounds.ts'
+import { motionScore, type MotionName } from './motion.ts'
 import { echoOf, fadeOut, playHum, playRecipe, type Voice } from './synth.ts'
 
 export type Channel = 'master' | 'effects' | 'ambience'
@@ -40,6 +41,7 @@ export interface Bank {
 export function createSound(volumes: Volumes = DEFAULT_VOLUMES, bank: Bank = { effects: EFFECTS, ambience: AMBIENCE }) {
   const level = { ...volumes }
   let on: ReturnType<typeof build> | null = null
+  let stopMotion: (() => void) | undefined
   let wanted: AmbienceId | null = null
   let changeId = 0
   let hum: { id: AmbienceId; voice: Promise<Voice | null> } | null = null
@@ -59,13 +61,14 @@ export function createSound(volumes: Volumes = DEFAULT_VOLUMES, bank: Bank = { e
     }
     limit.connect(ctx.destination)
     const master = gain(limit, level.master)
-    const channel = (value: number) => {
-      const bus = gain(master, value)
+    const channel = (value: number, output = master) => {
+      const bus = gain(output, value)
       const echo = echoOf(ctx)
       echo.connect(bus)
       return { bus, echo }
     }
-    return { ctx, master, effects: channel(level.effects), ambience: channel(level.ambience) }
+    const backdrop = gain(master, 1)
+    return { ctx, master, backdrop, effects: channel(level.effects), ambience: channel(level.ambience, backdrop) }
   }
 
   function load(ctx: AudioContext, url: string) {
@@ -113,9 +116,56 @@ export function createSound(volumes: Volumes = DEFAULT_VOLUMES, bank: Bank = { e
     keep(v)
   }
 
+  function motion(name: MotionName, strikes: number) {
+    stopMotion?.()
+    if (!on || !level.master || document.hidden) return () => {}
+    const { ctx, backdrop, effects } = on
+    const { hush, cues } = motionScore(name, strikes)
+    const started = performance.now()
+    const stems: Voice[] = []
+
+    // Независимая огибающая сохраняет ход петли и выбранную громкость музыки.
+    function fadeMusic(value: number) {
+      if (!hush || ctx.state === 'closed') return
+      const gain = backdrop.gain
+      const current = gain.value
+      const now = ctx.currentTime
+      gain.cancelScheduledValues(now)
+      gain.setValueAtTime(current, now)
+      gain.linearRampToValueAtTime(value, now + .4)
+    }
+    function finish() {
+      if (stopMotion !== finish) return
+      stopMotion = undefined
+      for (const stem of stems) stem.stop(.008)
+      fadeMusic(1)
+    }
+    stopMotion = finish
+    fadeMusic(0)
+    if (level.effects) for (const cue of cues) {
+      void load(ctx, cue.file).then(buffer => {
+        if (!buffer || stopMotion !== finish || document.hidden || !level.master || !level.effects) return
+        // Поздно декодированную запись читаем с текущего кадра.
+        const lag = (performance.now() - started) / 1000 - cue.at
+        // Обрезаем даже остаток Vorbis за границей тишины после тяжёлого удара.
+        const duration = name === 'heavy' ? Math.min(buffer.duration, 5.82 - cue.at) : buffer.duration
+        if (lag >= duration || ctx.state !== 'running') return
+        const offset = Math.max(0, lag)
+        const gain = new GainNode(ctx, { gain: cue.gain })
+        const src = new AudioBufferSourceNode(ctx, { buffer })
+        src.connect(gain).connect(effects.bus)
+        src.onended = () => gain.disconnect()
+        src.start(ctx.currentTime + Math.max(0, -lag), offset, duration - offset)
+        stems.push({ stop: fade => fadeOut(ctx, gain, [src], fade ?? .008) })
+      })
+    }
+    return finish
+  }
+
   function ambience(id: AmbienceId | null) {
     wanted = id
     if (!on || hum?.id === (id ?? undefined)) return
+    stopMotion?.()
     changeId++
     hum?.voice.then((v) => v?.stop(1.5))
     hum = null
@@ -132,6 +182,7 @@ export function createSound(volumes: Volumes = DEFAULT_VOLUMES, bank: Bank = { e
   }
 
   const visible = () => {
+    if (document.hidden) stopMotion?.()
     if (on) setPaused(on.ctx, document.hidden)
   }
 
@@ -148,6 +199,7 @@ export function createSound(volumes: Volumes = DEFAULT_VOLUMES, bank: Bank = { e
       ambience(wanted)
     },
     play,
+    motion,
     /** Звуки хода: сюда отдаём events из act(). */
     react: (events: GameEvent[]) => effectsFor(events).forEach((id, i) => play(id, i * STAGGER)),
     /** Фон сцены. null: тишина. */
@@ -162,6 +214,7 @@ export function createSound(volumes: Volumes = DEFAULT_VOLUMES, bank: Bank = { e
     },
     /** Выключить звук насовсем, например при закрытии страницы игры. */
     async close() {
+      stopMotion?.()
       document.removeEventListener('visibilitychange', visible)
       const ctx = on?.ctx
       on = null

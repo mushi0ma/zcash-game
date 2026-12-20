@@ -6,7 +6,7 @@ You trace strangers’ payments. Then investigators trace yours. Which parts of 
 
 [Play locally](#4-installation) · [Reproduce the English demo](docs/DEMO.md) · [Документация на русском](docs/README.md)
 
-**Development branch.** The [jury release v1.0.0](https://github.com/mushi0ma/zcash-game/releases/tag/v1.0.0) matches the recorded demo. This branch adds new investigations, a courtroom cross-examination and a way to [replay the defense or the key decision](docs/REPLAY.md) without overwriting the original save.
+**Development branch.** The [jury release v1.0.0](https://github.com/mushi0ma/zcash-game/releases/tag/v1.0.0) matches the recorded demo. This branch adds new investigations, a courtroom cross-examination and a way to [replay the defense or the key decision](docs/REPLAY.md) without overwriting the original save. Four [skippable scenes](docs/STAGING.md) show the selected receipts, the change of perspective, a disclosed memo and the verdict. They use WebGL 2. The game remains playable without it.
 
 ## 1. Team
 
@@ -70,7 +70,7 @@ pnpm exec playwright install chromium
 pnpm check
 ```
 
-Expect a successful exit, eight [finite models](docs/FV.md) and passing [browser and CLI scenarios](quality/verify/features/README.md). Two optional tests are skipped in a clean checkout without the WASM build or local keys. [Verifying the public ledger](docs/DEMO.md#verify-the-public-ledger) requires Rust and does not require keys.
+Expect a successful exit, nine [finite models](docs/FV.md) and passing [browser and CLI scenarios](quality/verify/features/README.md). Two optional tests are skipped in a clean checkout without the WASM build or local keys. [Verifying the public ledger](docs/DEMO.md#verify-the-public-ledger) requires Rust and does not require keys.
 
 ## 7. Project Limitations
 

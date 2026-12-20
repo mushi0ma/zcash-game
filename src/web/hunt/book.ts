@@ -122,7 +122,7 @@ export type HuntUpdate = { pair: Pair; proven: boolean } | { opened: string; add
 
 /** Обработчики замыкают снимок и его ревизию. Ни одно действие не меняет доску самостоятельно. */
 export function showHunt(hunt: Hunt, graph: SceneView['graph'], draft: ReturnType<typeof startDesk>,
-  send: (action: Action) => void, openMenu: () => void, evidenceOpened: () => void, language: Language, result?: HuntUpdate) {
+  send: (action: Action) => void, openMenu: () => void, evidenceOpened: () => void, language: Language, matchPair: (picks: readonly string[]) => void, result?: HuntUpdate) {
   const text = huntText[language]
   const calendar = new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-GB', {
     month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
@@ -178,7 +178,7 @@ export function showHunt(hunt: Hunt, graph: SceneView['graph'], draft: ReturnTyp
     sheet(language, first ? 'receipts' : 'theory', person.name + '  /  ' + base, first ? copy.marat : copy.timur, journal)
     back.dataset.journal = ''
     back.querySelector('span')!.textContent = copy.journal
-    showDesk(page, hunt, draft, language, { evidence: evidenceOpened, send, review: () => review(desk) })
+    showDesk(page, hunt, draft, language, { evidence: evidenceOpened, matchPair, send, review: () => review(desk) })
   }
 
   function review(previous: () => void) {

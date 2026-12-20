@@ -448,6 +448,7 @@ async function verifyTrail({ page, open, read }, requireThat, route, english = f
       && await q('[data-years]').isVisible() && await q('[data-kept]').isVisible(),
     'Приговор или остаток не совпал с ожидаемым в ' + name + '.')
   }
+  await page.locator('dialog.casefall').waitFor({ state: 'detached', timeout: 15000 })
   await verdict('court')
   await q('[data-next]').click()
   await verdict('end')
