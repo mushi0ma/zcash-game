@@ -10,7 +10,6 @@ import { startDesk } from './hunt/desk.ts'
 import { huntText } from './hunt/text.ts'
 import { messages } from './hunt/letter.ts'
 import { hearingTurn, type Step } from './hearing-state.ts'
-import { pronounce } from './verdict.ts'
 import { trial } from './trial.ts'
 import { comparison, leaveReplay, replayEntry, replayText } from './replay.ts'
 import { icon } from './elements.ts'
@@ -108,7 +107,7 @@ function play(game: ReturnType<typeof openGame>) {
     // После предъявления документа под указателем может оказаться даже верхняя панель.
     // Защищаем жест по месту его начала. Ручная прокрутка позволяет выбрать другую строку.
     const replacesControls = event.target instanceof Element && Boolean(event.target.closest(
-      '.pronouncement, #investigate, dialog #back, dialog[data-mode=theory], dialog[data-mode=receipts], '
+      '#investigate, dialog #back, dialog[data-mode=theory], dialog[data-mode=receipts], '
       + '[data-play-again], [data-return-original], dialog[data-mode=replay]'))
     const redraw = previous?.replacesControls || previous?.phase === 'defense' || previous?.phase === 'dest' || previous?.phase === 'hunt:target3'
     // При смене фазы повтор может открыть и обычный элемент интерфейса, например журнал.
@@ -126,8 +125,8 @@ function play(game: ReturnType<typeof openGame>) {
       // Браузер уже мог перевести фокус на следующую кнопку до события click.
       if (switchedCopy && !inReplay) {
         moment.querySelector<HTMLElement>('[data-play-again]')?.focus({ preventScroll: true })
-      } else if (changedScene || (phase === 'court' && previous?.replacesControls)) {
-        const title = moment.querySelector<HTMLElement>('[data-skip-verdict]') ?? (after.hidden ? byId('hero') : moment.querySelector('h1'))
+      } else if (changedScene) {
+        const title = after.hidden ? byId('hero') : moment.querySelector('h1')
         title?.focus({ preventScroll: true })
       }
       return
@@ -344,9 +343,6 @@ function play(game: ReturnType<typeof openGame>) {
     if (arriving) moment.firstElementChild?.classList.add('arrive')
     window.scrollTo(0, 0)
     moment.querySelector('h1')?.focus({ preventScroll: true })
-    if (arriving && frame.phase === 'court' && frame.verdict) {
-      pronounce(moment, frame.verdict, frame.challenged, language, audio)
-    }
   }
 
   render()

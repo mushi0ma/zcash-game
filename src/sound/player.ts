@@ -148,20 +148,6 @@ export function createSound(volumes: Volumes = DEFAULT_VOLUMES, bank: Bank = { e
       ambience(wanted)
     },
     play,
-    // Короткий акцент имеет смысл только в момент жеста. Позднюю загрузку не озвучиваем.
-    prepareCue(file: SoundFile) {
-      const channel = on
-      let ready = false
-      if (channel) void load(channel.ctx, file.file).then(buffer => { ready = Boolean(buffer) })
-      return (signal: AbortSignal) => {
-        if (!ready || !channel || channel !== on || signal.aborted || channel.ctx.state !== 'running') return
-        void playFile(channel.ctx, file, channel.effects.bus, false, 0.002).then(voice => {
-          if (!voice) return
-          if (signal.aborted) voice.stop()
-          else signal.addEventListener('abort', () => voice.stop(), { once: true })
-        })
-      }
-    },
     /** Звуки хода: сюда отдаём events из act(). */
     react: (events: GameEvent[]) => effectsFor(events).forEach((id, i) => play(id, i * STAGGER)),
     /** Фон сцены. null: тишина. */

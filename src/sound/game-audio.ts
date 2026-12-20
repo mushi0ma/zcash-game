@@ -63,13 +63,6 @@ export function gameAudio() {
       const court = phase === 'defense' || phase === 'court' || phase === 'end'
       sound.ambience(phase === 'prologue' ? null : court ? 'court' : 'investigator')
     },
-    verdictCues() {
-      if (settings.muted || !levels.master || !levels.effects) return
-      return {
-        print: sound.prepareCue({ file: 'sounds/verdict-print.wav' }),
-        stamp: sound.prepareCue({ file: 'sounds/verdict-stamp.wav' }),
-      }
-    },
     evidence() {
       if (!settings.muted && levels.master && levels.effects) sound.play('open')
     },
