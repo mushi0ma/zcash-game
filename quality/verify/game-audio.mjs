@@ -1,3 +1,5 @@
+import { openJournal } from './hunt.mjs'
+
 const key = 'zcash-game-save-v2'
 
 export function audioChecks(requireThat) {
@@ -44,7 +46,7 @@ async function run({ page, open }, requireThat, mode) {
   await click('[data-audio-close]')
   requireThat(!requests.length && !await save(), 'До начала игры загрузился звук или записался ход.')
   await click('#continue')
-  await click('#investigate')
+  await openJournal(page, requireThat, click)
   await click('[data-tx=T1]')
   if (desktop) {
     await page.waitForFunction(() => window.played.length >= 2)

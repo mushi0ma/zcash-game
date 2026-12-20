@@ -1,11 +1,24 @@
 const saveKey = 'zcash-game-save-v2'
 const save = page => page.evaluate(key => localStorage.getItem(key), saveKey)
 
+export async function openJournal(page, requireThat, use) {
+  const prior = await save(page)
+  const phase = await page.locator('body').getAttribute('data-phase')
+  const mode = phase === 'hunt:target1' ? 'receipts' : 'theory'
+  await use('#investigate')
+  const entry = 'dialog[open][data-mode=' + mode + '] [data-journal]'
+  requireThat(await page.locator(entry).isVisible() && await save(page) === prior,
+    'Из расследования ' + phase + ' нет входа в журнал или просмотр записал ход.')
+  await use(entry)
+  requireThat(await page.locator('dialog[open][data-mode=journal]').isVisible() && await save(page) === prior,
+    'Не открылся журнал платежей или при открытии изменилось сохранение.')
+}
+
 function controls(page, requireThat) {
   const q = selector => page.locator(selector)
   const click = selector => q(selector).click()
   const phase = scene => q('body[data-phase="' + scene + '"]').waitFor()
-  const journal = () => click('#investigate')
+  const journal = () => openJournal(page, requireThat, click)
   const letter = async tries => {
     await journal()
     await click('[data-letter]')

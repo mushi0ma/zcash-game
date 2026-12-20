@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { checkHearingControls, checkHearingGraph, checkHiddenPair, checkIncomingMemo } from './HearingReplay.mjs'
+import { checkReceiptsGraph } from './ReceiptsReplay.mjs'
 import { checkWindowControls, checkWindowGraph } from './WindowReplay.mjs'
 import { readGraph, replay } from './Replay.mjs'
 import { checkRoundTrips, checkSessionGraph, checkStaleAfterReset, loadSession } from './SessionReplay.mjs'
@@ -283,6 +284,10 @@ try {
   checkWindowGraph(windowGraph)
   checkWindowControls(windowGraph)
   const runtime = await loadSession(root)
+  const receiptsGraph = checkModel(scratch, jar, 'Receipts', { fields: ['a', 'b', 'c', 'kind'], labels: true })
+  assert.equal(receiptsGraph.states.size, 29, 'Число состояний Receipts')
+  assert.equal(receiptsGraph.edges.size, 145, 'Число размеченных переходов Receipts')
+  checkReceiptsGraph(receiptsGraph, runtime)
   checkHiddenPair(runtime)
   checkIncomingMemo(runtime)
   checkSessionGraph(runtime, sessionGraph)
@@ -313,6 +318,8 @@ try {
     hearingEdges: hearingGraph.edges.size,
     windowStates: windowGraph.states.size,
     windowEdges: windowGraph.edges.size,
+    receiptsStates: receiptsGraph.states.size,
+    receiptsEdges: receiptsGraph.edges.size,
   }) + '\n')
   console.log(`TLC 1.7.4 · Game: ${gameGraph.states.size} состояние, ${pairs.size} пар, ${gameGraph.edges.size} размеченных переходов · 11 проверок прошли`)
   console.log(`TLC 1.7.4 · Session: ${sessionGraph.states.size} состояний, ${sessionGraph.edges.size} размеченных перехода · 5 проверок прошли`)
@@ -320,6 +327,8 @@ try {
   console.log(`TLC 1.7.4 · Pact: ${pactGraph.states.size} состояний, ${pactGraph.edges.size} размеченный переход · 6 проверок прошли`)
   console.log(`TLC 1.7.4 · Hearing: ${hearingGraph.states.size} состояние, ${hearingGraph.edges.size} размеченных переходов · 8 проверок прошли`)
   console.log(`TLC 1.7.4 · Window: ${windowGraph.states.size} состояний, ${windowGraph.edges.size} размеченных переходов · 8 проверок прошли`)
+  console.log(`TLC 1.7.4 · Receipts: ${receiptsGraph.states.size} состояний, ${receiptsGraph.edges.size} размеченных переходов · 7 проверок прошли`)
+  console.log('Receipts · сверены все 97 656 префиксов длиной от 0 до 7 действий')
   console.log(`Движок · ${boards} досок, ${routes} маршрутов, ${trials} исхода суда`)
   console.log(`Охота · три выхода в ${exits} позициях без прежнего обещания с учётом ошибок, ${choices} маршрутов с судом и восстановлением`)
   console.log(`Сохранения · восстановлены представители ${representatives.size} состояния игры`)
@@ -344,6 +353,9 @@ try {
   console.log('Отрицательный контроль · WindowContinue обнаружил двойной переход к AQYL')
   console.log('Отрицательный контроль · WindowLocal обнаружил отправку при просмотре условий')
   console.log('Отрицательный контроль · WindowCancel обнаружил отправку отменённого канала')
+  console.log('Отрицательный контроль · Receipts обнаружил образец из двух квитанций')
+  console.log('Отрицательный контроль · Receipts обнаружил потерю пары после промаха')
+  console.log('Отрицательный контроль · Receipts обнаружил пропуск третьего нажатия на один чек')
 } finally {
   rmSync(scratch, { recursive: true, force: true })
 }

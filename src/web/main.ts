@@ -6,6 +6,7 @@ import { intro, readLanguage, saveLanguage, type Language } from './i18n.ts'
 import { openGame } from './game-save.ts'
 import { turning } from './turning.ts'
 import { windowTurn } from './window-state.ts'
+import { startDesk } from './hunt/desk.ts'
 import { huntText } from './hunt/text.ts'
 import { messages } from './hunt/letter.ts'
 import { hearingTurn, type Step } from './hearing-state.ts'
@@ -87,13 +88,15 @@ function usable(shot: HTMLImageElement | null): shot is HTMLImageElement {
 }
 
 function play(game: ReturnType<typeof openGame>) {
+  let draft: ReturnType<typeof startDesk> | undefined
   const reset = () => {
+    draft = undefined
     game.reset()
     render()
   }
 
   // Второе касание может прийти уже в другую сцену, в том числе после закрытия dialog.
-  let previous: { touch: boolean; x: number; y: number; at: number; phase: string | undefined; top: number } | undefined
+  let previous: { touch: boolean; x: number; y: number; at: number; phase: string | undefined; top: number; desk: boolean } | undefined
   document.addEventListener('click', event => {
     const { clientX: x, clientY: y, timeStamp: at } = event
     const touch = event instanceof PointerEvent && event.pointerType === 'touch'
@@ -102,7 +105,9 @@ function play(game: ReturnType<typeof openGame>) {
       '[data-choice], [data-confirm-dest], [data-next], [data-plead], [data-pact], [data-handoff], [data-send], [data-pattern]')
     // После предъявления документа под указателем может оказаться даже верхняя панель.
     // Защищаем жест по месту его начала. Ручная прокрутка позволяет выбрать другую строку.
-    const redraw = previous?.phase === 'defense' || previous?.phase === 'dest' || previous?.phase === 'hunt:target3'
+    const desk = event.target instanceof Element && Boolean(event.target.closest(
+      '#investigate, dialog #back, dialog[data-mode=theory], dialog[data-mode=receipts]'))
+    const redraw = previous?.desk || previous?.phase === 'defense' || previous?.phase === 'dest' || previous?.phase === 'hunt:target3'
     // При смене фазы повтор может открыть и обычный элемент интерфейса, например журнал.
     // На сенсорном экране detail может вырасти до 3 уже на намеренном нажатии.
     const changedScene = previous && phase !== previous.phase
@@ -120,7 +125,7 @@ function play(game: ReturnType<typeof openGame>) {
       }
       return
     }
-    previous = touch || event.detail ? { touch, x, y, at, phase, top: window.scrollY } : undefined
+    previous = touch || event.detail ? { touch, x, y, at, phase, top: window.scrollY, desk } : undefined
     const target = event.target
     if (!event.isTrusted || !(target instanceof Element) || target.closest('#language, #audio-panel')) return
     if (target.closest('button, summary')) audio.unlock()
@@ -144,6 +149,7 @@ function play(game: ReturnType<typeof openGame>) {
         render({ ru: result.message ?? huntText.ru[reason], en: huntText.en[reason] })
         return
       }
+      if (draft?.target === 'target2' && !hunt?.pattern && result.view.hunt?.pattern) draft.txid = null
       if (action.type === 'link') {
         const proof = result.events.find(e => e.type === 'link')
         if (proof) {
@@ -152,7 +158,11 @@ function play(game: ReturnType<typeof openGame>) {
         }
       }
       if (action.type === 'open' && hunt) {
-        const added = (result.view.hunt?.txs.length ?? 0) - hunt.txs.length
+        const txs = result.view.hunt?.txs ?? []
+        const added = txs.length - hunt.txs.length
+        if (draft?.target === 'target2') {
+          draft.fresh = txs.filter(tx => !hunt.txs.some(old => tx.txid === old.txid)).map(tx => tx.txid)
+        }
         render(undefined, { opened: action.address, added })
         return
       }
@@ -166,7 +176,10 @@ function play(game: ReturnType<typeof openGame>) {
     after.classList.toggle('turning-active', turn)
     byId('chapter-bar').hidden = turn
     stage.hidden = !hunt
-    if (!hunt) stage.classList.remove('first-look')
+    if (!hunt) {
+      draft = undefined
+      stage.classList.remove('first-look')
+    }
     else if (arriving && frame.phase === 'hunt:target1') stage.classList.add('first-look')
     cover.hidden = !frame.preview
     after.hidden = Boolean(hunt || frame.preview)
@@ -187,7 +200,9 @@ function play(game: ReturnType<typeof openGame>) {
 
     if (hunt && (frame.target?.id === 'target1' || frame.target?.id === 'target2')) {
       const target = frame.target.id
-      const draw = (change?: HuntUpdate) => showHunt(hunt, frame.graph, target, send, openMenu, audio.evidence, language, change)
+      if (draft?.target !== target) draft = startDesk(target, hunt)
+      const notes = draft
+      const draw = (change?: HuntUpdate) => showHunt(hunt, frame.graph, notes, send, openMenu, audio.evidence, language, change)
       function openMenu() {
         const panel = showMenu(language, reset, openMenu)
         languagePicker(panel, () => {

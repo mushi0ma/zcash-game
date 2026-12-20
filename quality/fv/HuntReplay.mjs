@@ -1,8 +1,22 @@
 import assert from 'node:assert/strict'
+import { candidates, inspectPayment, theory } from '../../src/web/hunt/theory.ts'
 import { checkPactTurn } from './PactReplay.mjs'
 
 const victims = ['target1', 'target2']
 const claims = ['Переписка с первой жертвой', 'Переписка со второй жертвой']
+
+// Board.tla: только путь 14 → 24 исключает A2. Это ещё не третий платёж на A3.
+function checkTheory(hunt, ready) {
+  const label = a => hunt.labels.addresses[a]
+  const versions = candidates(hunt)
+  assert.deepEqual(versions.map(label), ['A2', 'A3'], 'TheoryGate: исходные версии')
+  const [frequent, repeat] = versions.map(address => theory(hunt, address))
+  const both = hunt.linked.length === 2
+  assert.equal(frequent.kind, both ? 'excluded' : 'hypothesis', 'TheoryGate: преждевременное исключение')
+  assert.deepEqual(frequent.chain.map(tx => tx.from.map(label).sort().join('+')),
+    both ? ['A1+A4', 'A2+A4'] : [], 'TheoryGate: основание исключения')
+  assert.equal(repeat.kind, ready ? 'supported' : 'hypothesis', 'TheoryGate: основание образца')
+}
 
 // Используем только видимые входы. Если все видимые пары подтверждены,
 // у Тимура открываем A4 для второй пары или третьего повторного платежа.
@@ -14,6 +28,7 @@ export function patternPath(state, { scene, play, InvalidAction }) {
     const ready = target.id === 'target1' || (hunt.linked.length === 2 && thirdPayment)
     const board = [target.id, ...hunt.opened.map(a => hunt.labels.addresses[a])]
     assert.equal(hunt.pattern !== null, ready, 'PatternGate: ' + board)
+    if (target.id === 'target2') checkTheory(hunt, ready)
     if (ready) {
       const { as, amount, txids } = hunt.pattern
       assert.deepEqual(hunt.pattern, { as, amount, txids }, 'Образец выдаёт лишние поля')
@@ -37,7 +52,12 @@ export function patternPath(state, { scene, play, InvalidAction }) {
       !hunt.linked.some(link => tx.from.every(a => link.includes(a))))
     const action = pair ? { type: 'link', a: pair.from[0], b: pair.from[1] }
       : { type: 'open', address: hunt.linked.flat().find(a => !hunt.opened.includes(a)) }
-    if (!pair) assert.equal(hunt.labels.addresses[action.address], 'A4')
+    if (pair) assert.deepEqual(inspectPayment(hunt, pair.txid).link, action, 'TheoryGate: проверка общих входов')
+    else {
+      assert.equal(hunt.labels.addresses[action.address], 'A4')
+      assert(hunt.txs.some(tx => inspectPayment(hunt, tx.txid).open.some(a => a.address === action.address)),
+        'TheoryGate: нет выхода к недостающему платежу')
+    }
     const next = play(state, action)
     assert.deepEqual(next.state.wrong, state.wrong)
     actions.push(action)
