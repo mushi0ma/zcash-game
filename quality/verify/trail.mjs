@@ -104,7 +104,9 @@ async function verifyChain({ page, open }, requireThat, english, mobile) {
   requireThat(await q('.chain-check').isDisabled() && !await q('.chain-list [aria-pressed=true]').count(), 'Улики не сбросились.')
   await pick('21:14')
   await page.keyboard.press('Escape')
-  requireThat(!await q('.chain').count() && await saved() === before, 'Закрытие листа изменило журнал.')
+  requireThat(!await q('.chain').count() && await saved() === before
+    && await q('[data-chain]').evaluate(button => document.activeElement === button),
+  'Закрытие листа изменило журнал или не вернуло фокус к учебной цепочке.')
   await use('[data-chain]')
   if (mobile) {
     await pick('21:11')
@@ -120,6 +122,23 @@ async function verifyChain({ page, open }, requireThat, english, mobile) {
   requireThat(await saved() === JSON.stringify(expected) && !await q('.chain,[data-chain]').count(),
     'После выхода из цепочки ожидался только один обычный переход к AQYL.')
   return { language: english ? 'en' : 'ru', input: mobile ? 'touch' : 'mouse', exit: mobile ? 'skip' : 'finish' }
+}
+
+async function checkReadings(q, requireThat, same) {
+  requireThat(!await q('[data-progress]').count() && await q('[data-time]').innerText() === (same ? '1' : '2'),
+    'До открытия дела на сцене нужны только доступные выводы, без шкал.')
+  await q('[data-case]').click()
+  const scores = q('dialog[open] [data-progress]')
+  requireThat(await scores.count() === 3 && await scores.locator('meter:visible').count() === 3,
+    'В открытом деле нужны три видимые шкалы AQYL.')
+  for (const [id, value] of [['linked', same ? 1 : 0], ['traced', 0], ['named', 0]]) {
+    const score = q('dialog[open] [data-progress=' + id + ']')
+    requireThat(await score.locator('meter').getAttribute('value') === String(value)
+      && (value ? /\b100\s*%/ : /\b0\s*%/).test(await score.innerText()),
+    'Оценка AQYL не соответствует решению о получении или подписи шкалы ' + id + '.')
+  }
+  await q('dialog[open] [data-close]').click()
+  requireThat(!await q('[data-progress]').count(), 'После закрытия дела остались шкалы AQYL.')
 }
 
 async function verifyTurning({ page, open, read }, requireThat, receive, dest) {
@@ -181,10 +200,14 @@ async function verifyTurning({ page, open, read }, requireThat, receive, dest) {
   await page.reload()
   await phase('dest')
   await english()
-  requireThat(await save() === before && await q('[data-progress] meter').count() === 3
-    && await q('[data-progress=linked] meter').getAttribute('value') === (same ? '1' : '0')
-    && await q('[data-time]').innerText() === (same ? '1' : '2'), 'Просмотр дела или перевод изменил ход, оценку AQYL или число выводов.')
+  await checkReadings(q, requireThat, same)
+  requireThat(await save() === before, 'Просмотр дела или перевод изменил журнал.')
   await click('[data-choice=' + dest + ']')
+  await phase('dest')
+  await english()
+  requireThat(await save() === before && await q('[data-cancel-dest]').isVisible(),
+    'Предпросмотр канала должен быть обратимым и не записывать ход.')
+  await q('[data-confirm-dest]').press('Enter')
   await phase('hide')
   const moves = JSON.parse(await save()).actions.slice(3)
   const index = same ? 0 : 1
@@ -315,17 +338,19 @@ async function verifyTrail({ page, open, read }, requireThat, route, english = f
     await publicOnly()
     requireThat(!await q('[data-reveal]').count(), 'Сравнение с ключом доступно до защиты.')
     if (name === 'dest') {
-      const expected = receive === 'same' ? '1' : '2'
-      const linked = await q('[data-progress=linked]').innerText()
-      requireThat(await q('[data-time]').innerText() === expected
-        && await q('[data-progress]:visible').count() === 3 && (receive === 'same' ? /100\s*%/ : /\b0\s*%/).test(linked),
-      'Начальное время или шкалы AQYL не соответствуют решению о получении.')
-    }
-    if (name === 'dest' && route.reduced) {
-      const length = JSON.parse(await save()).actions.length
-      await q('[data-choice="' + choice + '"]').dblclick()
+      const prior = await save()
+      await checkReadings(q, requireThat, receive === 'same')
+      const use = button => route.reduced ? button.dblclick() : button.click()
+      await use(q('[data-choice="' + choice + '"]'))
+      await phase('dest')
+      requireThat(await save() === prior && await q('[data-confirm-dest]').isVisible(),
+        'Выбор канала записал ход до подтверждения или пропустил предпросмотр.')
+      await use(q('[data-confirm-dest]'))
       await phase('hide')
-      requireThat(JSON.parse(await save()).actions.length === length + 1, 'Двойной клик принял лишнее решение.')
+      const expected = JSON.parse(prior)
+      expected.actions.push(['choose', choice === 'drop' ? 0 : 1])
+      requireThat(await save() === JSON.stringify(expected) && await q('[data-destination=' + choice + ']').isVisible(),
+        'Подтверждение записало другой канал или лишнее решение.')
     } else if (narrow && (name === 'hide' || name === 'key')) {
       // Две точки одного тапа без задержек драйвера. Следующая кнопка
       // принимает осознанное касание, даже если Chrome продолжает счётчик.

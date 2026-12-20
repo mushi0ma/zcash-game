@@ -139,10 +139,13 @@ async function play({ page, open, read }, requireThat, delegated) {
       requireThat(await scene('[data-choice]:visible').count() === 2, 'После возврата должны быть доступны оба адреса.')
     }
     if (name === 'dest') {
+      requireThat(!await scene('[data-progress]').count() && await scene('[data-time]').innerText() === '2',
+        'После нового адреса ожидаются два доступных вывода, без шкал в сцене.')
       await scene('[data-case]').click()
       await capturePanel()
-      requireThat(await scene('dialog[open] .trial-ledger[open] p').count() > 0,
-        'В материалах AQYL нет журнала открытых операций.')
+      requireThat(await scene('dialog[open] .trial-ledger[open] p').count() > 0
+        && await scene('dialog[open] [data-progress] meter:visible').count() === 3,
+      'В материалах AQYL нет журнала открытых операций или трёх шкал.')
       const readable = await scene('dialog[open] .trial-ledger').evaluate(list => {
         list.scrollTop = list.scrollHeight
         const close = list.closest('dialog').querySelector('[data-close]')
@@ -152,8 +155,8 @@ async function play({ page, open, read }, requireThat, delegated) {
       })
       requireThat(readable, 'После прокрутки дела содержимое перекрывает заголовок или закрытие.')
       await scene('dialog[open] [data-close]').click()
-      requireThat(await scene('[data-progress]:visible').count() === 3 && await scene('[data-time]').innerText() === '2',
-        'На мониторах AQYL должны быть три шкалы и два доступных вывода.')
+      requireThat(!await scene('[data-progress]').count() && await scene('[data-time]').innerText() === '2',
+        'После закрытия дела осталось содержимое шкал или изменился запас выводов.')
     } else {
       requireThat(!await scene('[data-progress],[data-time],[data-case]').count(), 'Следствие открылось раньше второй главы.')
     }
@@ -169,8 +172,18 @@ async function play({ page, open, read }, requireThat, delegated) {
   requireThat(await scene('[data-sealed]:visible').count() === 2, 'У третьей цели нужны две закрытые операции.')
   await scene('[data-next]').click()
   await inspect('dest', 2)
-  await writes.dispose()
+  const beforeChannel = await save()
+  await scene('[data-choice=exchange]').click()
+  await scene('[data-cancel-dest]').click()
+  await phase('dest')
   await scene('[data-choice=drop]').click()
+  await phase('dest')
+  requireThat(await save() === beforeChannel && await writes.evaluate(count => count()) === 2,
+    'Просмотр или отмена канала вывода записали ход.')
+  await scene('[data-confirm-dest]').click()
+  await phase('hide')
+  requireThat(await writes.evaluate(count => count()) === 3, 'После подтверждения канала ожидалась ровно одна запись.')
+  await writes.dispose()
   await reload('hide')
   requireThat((await scene('[data-destination=drop]').innerText()).includes('30'), 'После восстановления забыта цена канала вывода.')
   for (const choice of ['separate', 'refuse', 'later']) await scene('[data-choice=' + choice + ']').click()
@@ -253,7 +266,11 @@ async function pact({ page, open }, requireThat, route) {
   await phase('hunt:target3')
   await scene('[data-next]').click()
   await phase('dest')
+  const prior = await save()
   await choose('drop')
+  await phase('dest')
+  requireThat(await save() === prior, 'Предварительный выбор канала при обещании записал ход.')
+  await scene('[data-confirm-dest]').click()
   await phase('hide')
   await choose('separate')
   const result = key === 'refuse' ? 'broken' : 'kept'

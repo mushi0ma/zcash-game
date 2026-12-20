@@ -120,6 +120,8 @@ async function withPage(browser, url, drive, { allowLocalWebSocket = false, mobi
 }
 
 const { hearingChecks } = await import(pathToFileURL(join(root, 'quality/verify/hearing.mjs')).href)
+const { windowChecks } = await import(pathToFileURL(join(root, 'quality/verify/window.mjs')).href)
+const crossing = windowChecks(requireThat, verifyEnglishScreen)
 const hearing = hearingChecks(requireThat, verifyEnglishScreen)
 const trail = trailChecks(requireThat)
 const choices = choiceChecks(requireThat)
@@ -128,6 +130,7 @@ const webChecks = [
   ...choices,
   ...trail,
   ...hearing,
+  ...crossing,
   ['V7-hunt', ['index.html', 'Марат', 'Неверная дата', 'Перезагрузка', 'Повтор', 'Верное письмо', 'Тимур', 'T5',
     'Сопоставить входы', 'Перезагрузка', 'Проверить A4 и A2', 'Открыть A4', 'Повторить проверку', 'Верное письмо', 'Перезагрузка'],
     context => verifyHunt(context, requireThat)],
@@ -352,12 +355,13 @@ async function checkEnding({ id, options, years, ending }) {
 }
 
 const args = process.argv.slice(2)
-if (args.length > 1 || args.length === 1 && !['--doctor', '--trail', '--choices', '--hearing'].includes(args[0])) {
-  console.error('Использование: pnpm verify [--doctor | --trail | --choices | --hearing]')
+const groups = new Map([['--trail', trail], ['--choices', choices], ['--hearing', hearing], ['--window', crossing]])
+const doctorOnly = args[0] === '--doctor'
+if (args.length > 1 || args.length === 1 && !doctorOnly && !groups.has(args[0])) {
+  console.error('Использование: pnpm verify [--doctor | ' + [...groups.keys()].join(' | ') + ']')
   process.exit(2)
 }
-const doctorOnly = args[0] === '--doctor'
-const subset = args[0] === '--trail' ? trail : args[0] === '--choices' ? choices : args[0] === '--hearing' ? hearing : null
+const subset = groups.get(args[0]) ?? null
 const report = { mode: args[0]?.slice(2) ?? 'smoke', checks: [] }
 const outDir = join(root, '.quality', 'verify')
 await mkdir(outDir, { recursive: true })

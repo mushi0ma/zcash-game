@@ -59,8 +59,8 @@ async function run({ page, open }, requireThat, mode) {
     await click('[data-unconditional]')
     await click('[data-handoff]')
   }
-  for (const selector of ['[data-choice=fresh]', '[data-next]', '[data-choice=drop]', '[data-choice=together]',
-    '[data-choice=full]', '[data-choice=stay]', '[data-choice=later]']) await click(selector)
+  for (const selector of ['[data-choice=fresh]', '[data-next]', '[data-choice=drop]', '[data-confirm-dest]',
+    '[data-choice=together]', '[data-choice=full]', '[data-choice=stay]', '[data-choice=later]']) await click(selector)
   await q('body[data-phase=defense]').waitFor()
   if (desktop) await page.waitForFunction(() => window.played.some(s => s.loop && Math.abs(s.seconds - 22.5) < .01))
   const before = await save()
