@@ -4,7 +4,8 @@ import type { Draft, Step } from './hearing-state.ts'
 import { icon, node } from './elements.ts'
 import { money } from './hunt/letter.ts'
 import { lessonLabel, type Language } from './i18n.ts'
-import { chargeNames, endings, evidenceLabel, memoTranslations, trialText } from './trial-text.ts'
+import { endingStory } from './afterword/ending.ts'
+import { chargeNames, evidenceLabel, memoTranslations, trialText } from './trial-text.ts'
 import { turningText } from './turning-text.ts'
 
 type Verdict = NonNullable<SceneView['verdict']>
@@ -193,8 +194,9 @@ export function trial(frame: SceneView, onReveal: (show: boolean) => void, act: 
     node('p', 'trial-lead', verdict.disputeResult ? text.response[verdict.disputeResult] : text.silent))
   if (frame.challenged) record.append(ruling(frame, language))
   if (verdict.money.found) record.append(node('p', '', text.found))
-  if (frame.phase === 'end' && frame.yearsWithoutDispute !== null && frame.endingText) {
-    const line = node('p', 'trial-ending', language === 'en' ? endings[verdict.ending] : frame.endingText)
+  const epilogue = endingStory(frame, language)
+  if (epilogue && frame.yearsWithoutDispute !== null) {
+    const line = node('p', 'trial-ending', epilogue.title)
     line.dataset.ending = verdict.ending
     record.append(node('h2', 'trial-outcome', text.outcome), line)
     if (verdict.ending === 'needless' && frame.canReveal) record.append(node('p', 'hearing-note', text.separate))

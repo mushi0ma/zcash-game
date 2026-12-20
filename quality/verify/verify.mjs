@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { debugActions, verifyAutosave, verifyDebug, verifyDebugRelease, verifyDebugRetry, withDevServer } from './debug.mjs'
 import { verifyHunt, verifyHuntBlocked, verifyEnglishHunt, verifyEnglishScreen } from './hunt.mjs'
+import { afterwordChecks } from './afterword.mjs'
 import { casefallChecks } from './casefall.mjs'
 import { audioChecks } from './game-audio.mjs'
 import { choiceChecks } from './choices.mjs'
@@ -131,7 +132,9 @@ const hearing = hearingChecks(requireThat, verifyEnglishScreen)
 const trail = trailChecks(requireThat)
 const choices = choiceChecks(requireThat)
 const casefall = casefallChecks(requireThat)
+const afterword = afterwordChecks(requireThat)
 const webChecks = [
+  ...afterword,
   ...casefall,
   ...audioChecks(requireThat),
   ...choices,
@@ -364,7 +367,7 @@ async function checkEnding({ id, options, years, ending }) {
 }
 
 const args = process.argv.slice(2)
-const groups = new Map([['--trail', trail], ['--choices', choices], ['--hearing', hearing], ['--window', crossing], ['--hunts', hunts], ['--replay', replay], ['--casefall', casefall]])
+const groups = new Map([['--trail', trail], ['--choices', choices], ['--hearing', hearing], ['--window', crossing], ['--hunts', hunts], ['--replay', replay], ['--casefall', casefall], ['--afterword', afterword]])
 const doctorOnly = args[0] === '--doctor'
 if (args.length > 1 || args.length === 1 && !doctorOnly && !groups.has(args[0])) {
   console.error('Использование: pnpm verify [--doctor | ' + [...groups.keys()].join(' | ') + ']')

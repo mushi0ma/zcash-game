@@ -12,13 +12,6 @@ export const chargeNames = {
   group: 'Conspiracy',
 } satisfies Record<Charge['id'], string>
 
-export const endings = {
-  full: 'The viewing key revealed everything.',
-  partial: 'The viewing key revealed only part of the trail.',
-  closed: 'Without the viewing key, investigators never found the money.',
-  needless: 'The public record was enough. Investigators didn’t need a viewing key.',
-} satisfies Record<Verdict['ending'], string>
-
 // У связей и возражений в SceneView есть общий текст, но нет общего идентификатора.
 const evidence = new Map([
   ['Заявление потерпевшего', 'Victim’s statement'],

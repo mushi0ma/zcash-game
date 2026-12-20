@@ -81,7 +81,6 @@ const ru = {
   afterPromise: 'Дамир взял дело. Вы обещали показать поступления.',
   afterHandoff: 'Дамир берёт дело на себя. Его показания в суде станут весомее.',
   exhausted: 'Попытки закончились. Дело завершено, ошибки остались в переписке.',
-  hint: 'В журнале есть подсказка.',
   stale: 'Сцена уже изменилась. Повторите действие.',
   invalid: 'Это действие недоступно.',
 
@@ -191,7 +190,6 @@ const en: typeof ru = {
   afterPromise: 'Damir took the case. You promised to show him incoming payments.',
   afterHandoff: 'Damir took over. His testimony will carry more weight in court.',
   exhausted: 'You’re out of attempts. This case is over. Your previous emails remain on file.',
-  hint: 'Check the journal for a hint.',
   stale: 'The scene has changed. Try again.',
   invalid: 'That action is unavailable. Choose another option.',
 

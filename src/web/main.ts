@@ -1,4 +1,6 @@
 import { projectScene, type Action, type GameEvent } from '../game/engine.ts'
+import { createReader } from './afterword/book.ts'
+import { errorNote } from './afterword/notes.ts'
 import { filmPlayer } from './casefall/player.ts'
 import { incomingNote, matchedReceipts, pronouncement, publicEpisodes, type Episode } from './casefall/model.ts'
 import { gameAudio } from '../sound/game-audio.ts'
@@ -14,7 +16,7 @@ import { messages } from './hunt/letter.ts'
 import { hearingTurn, type Step } from './hearing-state.ts'
 import { trial } from './trial.ts'
 import { comparison, leaveReplay, replayEntry, replayText } from './replay.ts'
-import { icon } from './elements.ts'
+import { icon, node } from './elements.ts'
 import { trail, chapterName } from './trail.ts'
 import { setupAmbience } from './hunt/ambience.ts'
 import { closeBook, confirmRestart, showHunt, showMenu, type HuntUpdate } from './hunt/book.ts'
@@ -66,15 +68,19 @@ function showIntro(container: HTMLElement, draw: (text: typeof intro.ru) => void
   refresh()
 }
 
-function response(events: GameEvent[], locale: Language) {
+function response(events: GameEvent[], locale: Language, triesLeft?: number) {
   const text = huntText[locale]
   if (events.some(e => e.type === 'pact' && e.status === 'pending')) return text.afterPromise
   if (events.some(e => e.type === 'delegate')) return text.afterHandoff
   const letter = events.find(e => e.type === 'attack')
   if (!letter) return ''
-  const message = messages[locale][letter.result]
-  if (events.some(e => e.type === 'out-of-tries')) return message + ' ' + text.exhausted
-  return letter.result === 'ok' ? message : message + ' ' + text.hint
+  if (letter.result === 'ok') return messages[locale].ok
+  const last = events.some(e => e.type === 'out-of-tries')
+  const reason = last ? messages[locale][letter.result] + ' ' + text.exhausted : errorNote(letter.result, locale)
+  const trust = events.find(event => event.type === 'trust')
+  const delta = trust ? (locale === 'ru' ? 'Доверие Дамира ' : 'Damir’s trust ') + trust.from + ' → ' + trust.to : ''
+  const remaining = last || triesLeft === undefined ? '' : (locale === 'ru' ? 'Попыток осталось ' : 'Tries left ') + triesLeft
+  return [reason, [delta, remaining].filter(Boolean).join(' · ')].filter(Boolean).join('\n')
 }
 
 function stillFrame(name: 'court-04' | 'damir-05' | 'damir-kept' | 'damir-broken') {
@@ -92,6 +98,7 @@ function usable(shot: HTMLImageElement | null): shot is HTMLImageElement {
 
 function play(game: ReturnType<typeof openGame>, episodes: Episode[]) {
   const film = filmPlayer(audio)
+  const reader = createReader()
   const noteShown = { original: false, replay: false }
   let receiptsShown = false
   let draft: ReturnType<typeof startDesk> | undefined
@@ -115,7 +122,7 @@ function play(game: ReturnType<typeof openGame>, episodes: Episode[]) {
     // Защищаем жест по месту его начала. Ручная прокрутка позволяет выбрать другую строку.
     const replacesControls = event.target instanceof Element && Boolean(event.target.closest(
       '#investigate, dialog #back, dialog[data-mode=theory], dialog[data-mode=receipts], '
-      + '.casefall, [data-play-again], [data-return-original], dialog[data-mode=replay]'))
+      + '.afterword-reader, [data-reader-open], .casefall, [data-play-again], [data-return-original], dialog[data-mode=replay]'))
     const redraw = previous?.replacesControls || previous?.phase === 'defense' || previous?.phase === 'dest' || previous?.phase === 'hunt:target3'
     // При смене фазы повтор может открыть и обычный элемент интерфейса, например журнал.
     // На сенсорном экране detail может вырасти до 3 уже на намеренном нажатии.
@@ -142,7 +149,7 @@ function play(game: ReturnType<typeof openGame>, episodes: Episode[]) {
     const target = event.target
     if (!event.isTrusted || !(target instanceof Element) || target.closest('#language, #audio-panel')) return
     if (target.closest('button, summary')) audio.unlock()
-    if (target.closest('[data-case], [data-inspect][aria-expanded=false], [data-show], .trial-ledger:not([open]) > summary, .trial-charges details:not([open]) > summary')) {
+    if (target.closest('[data-reader-open], [data-case], [data-inspect][aria-expanded=false], [data-show], .trial-ledger:not([open]) > summary, .trial-charges details:not([open]) > summary')) {
       audio.evidence()
     }
   }, true)
@@ -151,6 +158,7 @@ function play(game: ReturnType<typeof openGame>, episodes: Episode[]) {
   })
 
   function render(error?: Record<Language, string>, update?: HuntUpdate, events: GameEvent[] = []) {
+    reader.clear()
     film.cancel()
     const { view, revision, status, replay } = game.current()
     const frame = projectScene(view)
@@ -208,7 +216,7 @@ function play(game: ReturnType<typeof openGame>, episodes: Episode[]) {
     function setSceneLanguage(locale: Language) {
       document.documentElement.lang = locale
       showWarning(intro[locale])
-      feedback.textContent = error?.[locale] ?? response(events, locale)
+      feedback.textContent = error?.[locale] ?? response(events, locale, hunt?.triesLeft)
     }
     setSceneLanguage(language)
     feedback.hidden = !feedback.textContent
@@ -224,7 +232,12 @@ function play(game: ReturnType<typeof openGame>, episodes: Episode[]) {
         receiptsShown = true
         film.play(shot, language)
       }
-      const draw = (change?: HuntUpdate) => showHunt(hunt, frame.graph, notes, send, openMenu, audio.evidence, language, matchPair, change)
+      const draw = (change?: HuntUpdate) => {
+        reader.clear()
+        byId('hunt-tools').append(reader.button(frame, language, 'notes'))
+        byId('close').before(reader.button(frame, language, 'notes'))
+        showHunt(hunt, frame.graph, notes, send, openMenu, audio.evidence, language, matchPair, change)
+      }
       function openMenu() {
         const panel = showMenu(language, reset, openMenu)
         languagePicker(panel, () => {
@@ -242,6 +255,8 @@ function play(game: ReturnType<typeof openGame>, episodes: Episode[]) {
       const { operations } = frame.preview
       if (!cover.querySelector('.court-04')) cover.prepend(stillFrame('court-04'))
       showIntro(byId('intro-card'), text => {
+        reader.clear()
+        byId('chapter').after(reader.button(frame, language, 'notes'))
         showWarning(text)
         byId('chapter').textContent = text.chapter
         byId('cover-title').textContent = text.title
@@ -292,6 +307,8 @@ function play(game: ReturnType<typeof openGame>, episodes: Episode[]) {
             draw().openMenu()
           }),
         })
+        reader.clear()
+        scene.root.querySelector('.turn-tools')?.append(reader.button(frame, language, 'notes'))
         moment.replaceChildren(scene.root)
         return scene
       }
@@ -337,10 +354,15 @@ function play(game: ReturnType<typeof openGame>, episodes: Episode[]) {
         chapter(language)
         const ledger = moment.querySelector<HTMLDetailsElement>('.trial-ledger')
         const scroll = ledger?.open ? ledger.scrollTop : null
+        const displayed = revealed ? projectScene(view, true) : frame
+        reader.clear()
+        byId('chapter-info').append(reader.button(displayed, language, 'notes'))
         const scene = frame.verdict
-          ? trial(revealed ? projectScene(view, true) : frame, reveal, question, proceed, hearing.draft, language)
+          ? trial(displayed, reveal, question, proceed, hearing.draft, language)
           : trail(frame, events, choose, language)
         if (frame.phase === 'end') {
+          const actions = node('div', 'ending-actions', reader.button(displayed, language, 'epilogue'))
+          scene.querySelector('.trial-totals')?.after(actions)
           if (replay) {
             const report = comparison(replay, frame, language)
             if (report) scene.prepend(report)
@@ -352,7 +374,7 @@ function play(game: ReturnType<typeof openGame>, episodes: Episode[]) {
                 render()
               }
             })
-            scene.querySelector('.trial-totals')?.after(entry)
+            actions.append(entry)
           }
         }
         if (usable(portrait)) scene.prepend(portrait)
