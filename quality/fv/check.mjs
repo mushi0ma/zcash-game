@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
+import { checkHearingControls, checkHearingGraph, checkHiddenPair, checkIncomingMemo } from './HearingReplay.mjs'
 import { readGraph, replay } from './Replay.mjs'
 import { checkRoundTrips, checkSessionGraph, checkStaleAfterReset, loadSession } from './SessionReplay.mjs'
 
@@ -266,7 +267,16 @@ try {
   const pactGraph = checkModel(scratch, jar, 'Pact', { fields: ['stage', 'delegated', 'promised', 'status', 'key'], labels: true })
   assert.equal(pactGraph.states.size, 36, 'Число состояний Pact')
   assert.equal(pactGraph.edges.size, 71, 'Число размеченных переходов Pact')
+  const hearingGraph = checkModel(scratch, jar, 'Hearing', {
+    fields: ['topic', 'pressed', 'exhibited', 'choice', 'replies', 'witness', 'trail'], labels: true,
+  })
+  assert.equal(hearingGraph.states.size, 441, 'Число состояний Hearing')
+  assert.equal(hearingGraph.edges.size, 2049, 'Число размеченных переходов Hearing')
+  checkHearingGraph(hearingGraph)
+  checkHearingControls(hearingGraph)
   const runtime = await loadSession(root)
+  checkHiddenPair(runtime)
+  checkIncomingMemo(runtime)
   checkSessionGraph(runtime, sessionGraph)
   checkStaleAfterReset(runtime)
   const { boards, routes, trials, representatives, exits, choices } = await checkEngine(gameGraph, boardGraph, pactGraph)
@@ -291,11 +301,14 @@ try {
     boardEdges: boardGraph.edges.size,
     pactStates: pactGraph.states.size,
     pactEdges: pactGraph.edges.size,
+    hearingStates: hearingGraph.states.size,
+    hearingEdges: hearingGraph.edges.size,
   }) + '\n')
   console.log(`TLC 1.7.4 · Game: ${gameGraph.states.size} состояние, ${pairs.size} пар, ${gameGraph.edges.size} размеченных переходов · 11 проверок прошли`)
   console.log(`TLC 1.7.4 · Session: ${sessionGraph.states.size} состояний, ${sessionGraph.edges.size} размеченных перехода · 5 проверок прошли`)
   console.log(`TLC 1.7.4 · Board: ${boardGraph.states.size} состояний, ${boardGraph.edges.size} размеченных переходов · 7 проверок прошли`)
   console.log(`TLC 1.7.4 · Pact: ${pactGraph.states.size} состояний, ${pactGraph.edges.size} размеченный переход · 6 проверок прошли`)
+  console.log(`TLC 1.7.4 · Hearing: ${hearingGraph.states.size} состояние, ${hearingGraph.edges.size} размеченных переходов · 8 проверок прошли`)
   console.log(`Движок · ${boards} досок, ${routes} маршрутов, ${trials} исхода суда`)
   console.log(`Охота · три выхода в ${exits} позициях без прежнего обещания с учётом ошибок, ${choices} маршрутов с судом и восстановлением`)
   console.log(`Сохранения · восстановлены представители ${representatives.size} состояния игры`)
@@ -309,6 +322,13 @@ try {
   console.log('Отрицательный контроль · PatternGate обнаружил пропавший образец')
   console.log('Отрицательный контроль · DelegateGate обнаружил потерю поручения')
   console.log('Отрицательный контроль · StaleTurn обнаружил принятый ход с ревизией до сброса')
+  console.log('Отрицательный контроль · ExitReachable обнаружил потерю молчания после уточнения')
+  console.log('Отрицательный контроль · OneReply обнаружил повторное подтверждение')
+  console.log('Отрицательный контроль · Hearing обнаружил перестановку индексов возражений')
+  console.log('Отрицательный контроль · DraftFields обнаружил исход спора в черновике')
+  console.log('Отрицательный контроль · NotesPersist обнаружил потерю протокола после возврата')
+  console.log('Отрицательный контроль · HiddenPair обнаружил возврат скрытой пары в проекцию')
+  console.log('Отрицательный контроль · IncomingMemo обнаружил подмену входящей записки исходящей в проекции')
 } finally {
   rmSync(scratch, { recursive: true, force: true })
 }

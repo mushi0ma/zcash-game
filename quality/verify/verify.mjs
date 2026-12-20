@@ -6,10 +6,10 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, join, resolve, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { debugActions, verifyAutosave, verifyDebug, verifyDebugRelease, verifyDebugRetry, withDevServer } from './debug.mjs'
-import { verifyHunt, verifyHuntBlocked, verifyEnglishHunt } from './hunt.mjs'
+import { verifyHunt, verifyHuntBlocked, verifyEnglishHunt, verifyEnglishScreen } from './hunt.mjs'
 import { audioChecks } from './game-audio.mjs'
 import { choiceChecks } from './choices.mjs'
 import { trailChecks } from './trail.mjs'
@@ -119,12 +119,15 @@ async function withPage(browser, url, drive, { allowLocalWebSocket = false, mobi
   }
 }
 
+const { hearingChecks } = await import(pathToFileURL(join(root, 'quality/verify/hearing.mjs')).href)
+const hearing = hearingChecks(requireThat, verifyEnglishScreen)
 const trail = trailChecks(requireThat)
 const choices = choiceChecks(requireThat)
 const webChecks = [
   ...audioChecks(requireThat),
   ...choices,
   ...trail,
+  ...hearing,
   ['V7-hunt', ['index.html', 'Марат', 'Неверная дата', 'Перезагрузка', 'Повтор', 'Верное письмо', 'Тимур', 'T5',
     'Сопоставить входы', 'Перезагрузка', 'Проверить A4 и A2', 'Открыть A4', 'Повторить проверку', 'Верное письмо', 'Перезагрузка'],
     context => verifyHunt(context, requireThat)],
@@ -349,12 +352,12 @@ async function checkEnding({ id, options, years, ending }) {
 }
 
 const args = process.argv.slice(2)
-if (args.length > 1 || args.length === 1 && !['--doctor', '--trail', '--choices'].includes(args[0])) {
-  console.error('Использование: pnpm verify [--doctor | --trail | --choices]')
+if (args.length > 1 || args.length === 1 && !['--doctor', '--trail', '--choices', '--hearing'].includes(args[0])) {
+  console.error('Использование: pnpm verify [--doctor | --trail | --choices | --hearing]')
   process.exit(2)
 }
 const doctorOnly = args[0] === '--doctor'
-const subset = args[0] === '--trail' ? trail : args[0] === '--choices' ? choices : null
+const subset = args[0] === '--trail' ? trail : args[0] === '--choices' ? choices : args[0] === '--hearing' ? hearing : null
 const report = { mode: args[0]?.slice(2) ?? 'smoke', checks: [] }
 const outDir = join(root, '.quality', 'verify')
 await mkdir(outDir, { recursive: true })

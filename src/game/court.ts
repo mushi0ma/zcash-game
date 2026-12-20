@@ -2,7 +2,7 @@
 
 import { addrId, KEY_OWNER, personId, trace } from '../core/graph.ts'
 import { withTxs } from '../core/story.ts'
-import type { CaseFile, Graph, NodeId } from '../core/types.ts'
+import type { CaseFile, Graph, NodeId, Rule } from '../core/types.ts'
 import {
   CHARGES, DECISIONS, DISPUTE, DROP_SHARE, EVIDENCE, PROVEN, SUSPECTED,
   type ChargeId, type DecisionId, type EndingId,
@@ -50,6 +50,7 @@ export interface Verdict {
 /** Улика, которую можно оспорить. a и b это связь на графе. */
 export interface Dispute {
   id: string
+  kind: 'amount' | 'common' | 'exchange' | 'witness' | 'mule' | 'marat' | 'timur' | 'key'
   text: string
   a: NodeId
   b: NodeId
@@ -116,24 +117,26 @@ export function disputable(s: GameState, d: GameData): (Dispute & { strength: nu
   const byKey: Graph = { ...g, links: g.links.filter((l) => l.reasons.some((r) => r.rule === 'viewing-key' || r.text === KEY_OWNER)) }
   const shown = (n: NodeId) => n === PLAYER || trace(byKey, PLAYER, n).confidence > 0
 
-  const strengthOf = (rule: string, text: string): number | null => {
-    if (rule === 'amount-match') return DISPUTE.amount
-    if (rule === 'common-input') return DISPUTE.commonInput
-    if (text === KEY_OWNER) return DISPUTE.keyOwner
-    if (LETTERS.includes(text)) return DISPUTE.letters
-    if (text === ACCOMPLICE_TALKED) return DISPUTE.accomplice
-    if (text === DROP_TALKED) return DISPUTE.drop
-    return rule === 'claim' ? DISPUTE.exchange : null
+  const objection = (rule: Rule, text: string): { kind: Dispute['kind']; strength: number } | null => {
+    if (rule === 'amount-match') return { kind: 'amount', strength: DISPUTE.amount }
+    if (rule === 'common-input') return { kind: 'common', strength: DISPUTE.commonInput }
+    if (text === KEY_OWNER) return { kind: 'key', strength: DISPUTE.keyOwner }
+    if (text === LETTERS[0]) return { kind: 'marat', strength: DISPUTE.letters }
+    if (text === LETTERS[1]) return { kind: 'timur', strength: DISPUTE.letters }
+    if (text === ACCOMPLICE_TALKED) return { kind: 'witness', strength: DISPUTE.accomplice }
+    if (text === DROP_TALKED) return { kind: 'mule', strength: DISPUTE.drop }
+    return rule === 'claim' ? { kind: 'exchange', strength: DISPUTE.exchange } : null
   }
   return g.links.flatMap((l) => {
     const about = [l.a, l.b].includes(PLAYER)
       ? [l.a, l.b].some((n) => used.has(n) || n.startsWith('wallet:'))
       : l.reasons.some((r) => r.rule === 'amount-match') || mine.has(l.a) || mine.has(l.b)
     return l.reasons.flatMap((r) => {
-      const strength = about ? strengthOf(r.rule, r.text) : null
-      if (strength === null) return []
-      const caught = r.text !== KEY_OWNER && shown(l.a) && shown(l.b)
-      return [{ id: `${r.text}|${l.a}|${l.b}`, text: r.text, a: l.a, b: l.b, strength, result: caught ? 'caught' as const : strength < 0.3 ? 'weak' as const : 'ok' as const }]
+      const item = about ? objection(r.rule, r.text) : null
+      if (!item) return []
+      const caught = item.kind !== 'key' && shown(l.a) && shown(l.b)
+      const result: DisputeResult = caught ? 'caught' : item.strength < 0.3 ? 'weak' : 'ok'
+      return [{ id: `${r.text}|${l.a}|${l.b}`, text: r.text, a: l.a, b: l.b, ...item, result }]
     })
   })
 }

@@ -7,6 +7,7 @@ import { openGame } from './game-save.ts'
 import { turning } from './turning.ts'
 import { huntText } from './hunt/text.ts'
 import { messages } from './hunt/letter.ts'
+import { hearingTurn, type Step } from './hearing-state.ts'
 import { trial } from './trial.ts'
 import { icon } from './elements.ts'
 import { trail, chapterName } from './trail.ts'
@@ -91,33 +92,38 @@ function play(game: ReturnType<typeof openGame>) {
   }
 
   // Второе касание может прийти уже в другую сцену, в том числе после закрытия dialog.
-  let previous: { x: number; y: number; at: number; phase: string | undefined } | undefined
+  let previous: { touch: boolean; x: number; y: number; at: number; phase: string | undefined; top: number } | undefined
   document.addEventListener('click', event => {
     const { clientX: x, clientY: y, timeStamp: at } = event
     const touch = event instanceof PointerEvent && event.pointerType === 'touch'
     const phase = document.body.dataset.phase
     const move = event.target instanceof Element && event.target.closest(
       '[data-choice], [data-next], [data-plead], [data-pact], [data-handoff], [data-send], [data-pattern]')
+    // После предъявления документа под указателем может оказаться даже верхняя панель.
+    // Защищаем жест по месту его начала. Ручная прокрутка позволяет выбрать другую строку.
+    const hearingGesture = previous?.phase === 'defense'
     // При смене фазы повтор может открыть и обычный элемент интерфейса, например журнал.
     // На сенсорном экране detail может вырасти до 3 уже на намеренном нажатии.
+    const changedScene = previous && phase !== previous.phase
     const repeat = touch
-      ? previous && (phase !== previous.phase || move) && at - previous.at < 350 && Math.hypot(x - previous.x, y - previous.y) < 12
-      : move && event.detail > 1
+      ? previous?.touch && (changedScene || move || (hearingGesture && previous.top === window.scrollY))
+        && at - previous.at < 350 && Math.hypot(x - previous.x, y - previous.y) < 12
+      : (move || hearingGesture) && event.detail > 1
     if (repeat) {
       event.preventDefault()
       event.stopPropagation()
       // Браузер уже мог перевести фокус на следующую кнопку до события click.
-      if (touch && previous && phase !== previous.phase) {
+      if (changedScene) {
         const title = after.hidden ? byId('hero') : moment.querySelector('h1')
         title?.focus({ preventScroll: true })
       }
       return
     }
-    previous = touch ? { x, y, at, phase } : undefined
+    previous = touch || event.detail ? { touch, x, y, at, phase, top: window.scrollY } : undefined
     const target = event.target
     if (!event.isTrusted || !(target instanceof Element) || target.closest('#language, #audio-panel')) return
     if (target.closest('button, summary')) audio.unlock()
-    if (target.closest('[data-case], .trial-ledger:not([open]) > summary, .trial-charges details:not([open]) > summary')) {
+    if (target.closest('[data-case], [data-show], .trial-ledger:not([open]) > summary, .trial-charges details:not([open]) > summary')) {
       audio.evidence()
     }
   }, true)
@@ -240,11 +246,21 @@ function play(game: ReturnType<typeof openGame>) {
       }
       draw()
     } else {
-      function answer(index: number | null) {
-        if (index === null) send({ type: 'dispute', id: null })
-        else if (view.disputes[index]) send({ type: 'dispute', id: view.disputes[index].id })
+      const hearing = hearingTurn(view.disputes, send)
+      function question(step: Step) {
+        if (game.current().revision !== revision) return
+        const before = hearing.draft
+        hearing.step(step)
+        if (hearing.draft.submitted) return
+        if (hearing.draft !== before) draw()
+        const selector = step.type === 'select' ? '[data-position] h2' : '[data-reply]'
+        const focus = moment.querySelector<HTMLElement>(selector)
+        focus?.focus({ preventScroll: true })
+        const stage = moment.querySelector<HTMLElement>('.hearing-stage')
+        if (step.type !== 'select' && stage && stage.offsetHeight <= window.innerHeight) window.scrollTo(0, 0)
+        else focus?.scrollIntoView({ block: 'start' })
+        if (previous) previous.top = window.scrollY
       }
-      const draft: { index?: number | null } = {}
       const pact = events.find(event => event.type === 'pact')
       const portrait = frame.phase === 'key' ? stillFrame('damir-05') : null
       const reaction = pact && pact.status !== 'pending' ? stillFrame(`damir-${pact.status}`) : null
@@ -262,7 +278,7 @@ function play(game: ReturnType<typeof openGame>) {
         const ledger = moment.querySelector<HTMLDetailsElement>('.trial-ledger')
         const scroll = ledger?.open ? ledger.scrollTop : null
         const scene = frame.verdict
-          ? trial(revealed ? projectScene(view, true) : frame, reveal, answer, proceed, draft, language)
+          ? trial(revealed ? projectScene(view, true) : frame, reveal, question, proceed, hearing.draft, language)
           : trail(frame, events, choose, language)
         if (usable(portrait)) scene.prepend(portrait)
         if (usable(reaction)) scene.querySelector('[data-promise]')?.prepend(reaction)

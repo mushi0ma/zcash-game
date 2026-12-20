@@ -1,4 +1,6 @@
 import type { SceneView } from '../game/engine.ts'
+import { hearing, ruling } from './hearing.ts'
+import type { Draft, Step } from './hearing-state.ts'
 import { icon, node } from './elements.ts'
 import { money } from './hunt/letter.ts'
 import { lessonLabel, type Language } from './i18n.ts'
@@ -7,8 +9,6 @@ import { turningText } from './turning-text.ts'
 
 type Verdict = NonNullable<SceneView['verdict']>
 type Graph = SceneView['graph']
-type Draft = { index?: number | null }
-type Answer = (index: number | null) => void
 const caseLabels = {
   ru: {
     people: new Map([['target1', 'Марат'], ['target2', 'Тимур'], ['player', 'Вы'], ['drop', 'Дроп'], ['accomplice', 'Дамир']]),
@@ -106,11 +106,8 @@ function charges(verdict: Verdict, graph: Graph, name: Name, language: Language)
   for (const charge of verdict.charges) {
     const description = node('span', '', language === 'en' ? chargeNames[charge.id] : charge.name,
       node('small', '', text.status[charge.status] + ' · ' + pct(charge.confidence)))
-    if (!charge.edges.length) {
-      list.append(node('p', '', description))
-      continue
-    }
-    const entry = node('details', '', node('summary', '', description))
+    const entry = node('details', '', node('summary', '', description), node('p', '', text.grounds[charge.id]))
+    entry.dataset.charge = charge.id
     for (const [from, to] of charge.edges) {
       const paid = graph.payments.some(p => p.from === from && p.to === to)
       entry.append(node('p', '', name(from) + (paid ? ' → ' : ' ↔ ') + name(to)))
@@ -118,40 +115,6 @@ function charges(verdict: Verdict, graph: Graph, name: Name, language: Language)
     list.append(entry)
   }
   return list
-}
-
-function defense(frame: SceneView, name: Name, onAnswer: Answer, draft: Draft, language: Language) {
-  const copy = trialText[language]
-  const paper = node('section', 'trial-paper', node('h2', '', copy.answer),
-    node('p', 'trial-explain', copy.explain))
-  const plead = node('button', 'trial-submit', copy.submit, icon('arrow'))
-  plead.dataset.plead = ''
-  plead.disabled = true
-  function choice(index: number | null, text: string, detail: string) {
-    const number = index === null ? '—' : String(index + 1).padStart(2, '0')
-    const label = node('span', '', text)
-    if (detail) label.append(node('small', '', detail))
-    const option = node('button', 'trial-choice', node('span', 'trial-no', number), label)
-    option.dataset.dispute = index === null ? 'silent' : String(index)
-    option.setAttribute('aria-pressed', 'false')
-    function select() {
-      draft.index = index
-      paper.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false')
-      option.setAttribute('aria-pressed', 'true')
-      plead.disabled = false
-      plead.replaceChildren(index === null ? copy.confirmSilence : copy.challenge + number, icon('arrow'))
-      plead.onclick = () => onAnswer(index)
-    }
-    option.onclick = select
-    paper.append(option)
-    if (draft.index === index) select()
-  }
-  for (const { index, text, pair } of frame.disputes) {
-    choice(index, evidenceLabel(text, language), pair ? pair.map(name).join(' ↔ ') : copy.hidden)
-  }
-  choice(null, copy.silence, '')
-  paper.append(plead)
-  return paper
 }
 
 const promiseText = {
@@ -195,15 +158,14 @@ function lessons(frame: SceneView, baseline: number, language: Language) {
   return paper
 }
 
-export function trial(frame: SceneView, onReveal: (show: boolean) => void, onAnswer: Answer, onContinue: () => void, draft: Draft, language: Language): HTMLElement {
+export function trial(frame: SceneView, onReveal: (show: boolean) => void, act: (step: Step) => void, onContinue: () => void, draft: Draft, language: Language): HTMLElement {
   const text = trialText[language]
   const verdict = frame.verdict
   if (!verdict) throw new Error('Для заседания нужны материалы обвинения.')
   const deciding = frame.phase === 'defense'
   const title = node('h1', '', deciding ? text.defense : text.verdict)
   title.tabIndex = -1
-  const record = node('div', 'trial-main', title)
-  const scene = node('article', 'trial', record)
+  const record = node('div', 'trial-main')
   if (frame.delegated.length) {
     const victims = frame.delegated.map(v => caseLabels[language].people.get(v))
     const handoff = node('p', 'trial-trust', text.handoff + victims.join(', ') + '.')
@@ -213,31 +175,34 @@ export function trial(frame: SceneView, onReveal: (show: boolean) => void, onAns
     if (frame.pact) record.append(promiseNote(frame.pact, language))
   }
   const name = names(frame, language)
-  if (deciding) {
-    record.append(node('p', 'trial-lead', text.demand(verdict.years)),
-      node('p', 'trial-trust', turningText[language].trust(frame.trust)))
-    scene.append(defense(frame, name, onAnswer, draft, language))
-  } else {
-    const term = node('strong', '', text.years(verdict.years))
-    term.dataset.years = String(verdict.years)
-    const kept = node('strong', '', money(verdict.money.kept, language))
-    kept.dataset.kept = String(verdict.money.kept)
-    record.append(node('div', 'trial-totals', node('p', '', text.term, term), node('p', '', text.kept, kept)),
-      node('p', 'trial-lead', verdict.disputeResult ? text.response[verdict.disputeResult] : text.silent))
-    if (verdict.money.found) record.append(node('p', '', text.found))
-    if (frame.phase === 'end' && frame.yearsWithoutDispute !== null && frame.endingText) {
-      const line = node('p', 'trial-ending', language === 'en' ? endings[verdict.ending] : frame.endingText)
-      line.dataset.ending = verdict.ending
-      record.append(line)
-      scene.append(lessons(frame, frame.yearsWithoutDispute, language))
-    } else if (frame.canContinue) {
-      const next = node('button', 'trial-next', text.review, icon('arrow'))
-      next.dataset.next = ''
-      next.onclick = onContinue
-      record.append(next)
-    }
-  }
   const points = charges(verdict, frame.graph, name, language)
+  if (deciding) {
+    record.append(node('p', 'trial-trust', turningText[language].trust(frame.trust)), points,
+      materials(frame, name, onReveal, language))
+    return hearing(frame, name, act, draft, language, record, title)
+  }
+  const scene = node('article', 'trial', record)
+  record.prepend(title)
+  const term = node('strong', '', text.years(verdict.years))
+  term.dataset.years = String(verdict.years)
+  const kept = node('strong', '', money(verdict.money.kept, language))
+  kept.dataset.kept = String(verdict.money.kept)
+  record.append(node('div', 'trial-totals', node('p', '', text.term, term), node('p', '', text.kept, kept)),
+    node('p', 'trial-lead', verdict.disputeResult ? text.response[verdict.disputeResult] : text.silent))
+  if (frame.challenged) record.append(ruling(frame, language))
+  if (verdict.money.found) record.append(node('p', '', text.found))
+  if (frame.phase === 'end' && frame.yearsWithoutDispute !== null && frame.endingText) {
+    const line = node('p', 'trial-ending', language === 'en' ? endings[verdict.ending] : frame.endingText)
+    line.dataset.ending = verdict.ending
+    record.append(node('h2', 'trial-outcome', text.outcome), line)
+    if (verdict.ending === 'needless' && frame.canReveal) record.append(node('p', 'hearing-note', text.separate))
+    scene.append(lessons(frame, frame.yearsWithoutDispute, language))
+  } else if (frame.canContinue) {
+    const next = node('button', 'trial-next', text.review, icon('arrow'))
+    next.dataset.next = ''
+    next.onclick = onContinue
+    record.append(next)
+  }
   if (frame.phase === 'court') {
     scene.append(node('section', 'trial-paper', node('h2', '', text.summary),
       node('p', '', text.stolen + money(verdict.money.stolen, language)),
