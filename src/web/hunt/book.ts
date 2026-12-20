@@ -30,16 +30,18 @@ const row = (key: string, value: string) => node('div', 'field', node('span', ''
 
 export function closeBook() {
   if (!dialog.open) return
+  const returnFocus = dialog.dataset.mode === 'replay' && origin?.isConnected ? origin : null
   dialog.close()
   page.replaceChildren()
   const target = document.getElementById('stage')!.hidden ?
     document.querySelector<HTMLElement>('#moment [data-turning-menu]') ?? document.getElementById('new-game')! :
     origin?.isConnected && !origin.hidden ? origin : investigate
-  target.focus({ preventScroll: true })
+  const focus = returnFocus ?? target
+  focus.focus({ preventScroll: true })
   origin = null
 }
 
-function sheet(language: Language, mode: string, label: string, title: string, previous?: () => void) {
+export function sheet(language: Language, mode: string, label: string, title: string, previous?: () => void) {
   const text = huntText[language]
   document.getElementById('close')!.setAttribute('aria-label', text.resume)
   const heading = node('h2', '', title)
@@ -55,11 +57,12 @@ function sheet(language: Language, mode: string, label: string, title: string, p
   back.hidden = !previous
   back.onclick = previous ?? null
   if (!dialog.open) {
-    origin = document.activeElement?.closest<HTMLElement>('#story button') ?? investigate
+    origin = document.activeElement?.closest<HTMLElement>(mode === 'replay' ? 'button' : '#story button') ?? investigate
     dialog.showModal()
   }
   heading.focus({ preventScroll: true })
   page.scrollTop = 0
+  return page
 }
 
 dialog.oncancel = event => { event.preventDefault(); closeBook() }
@@ -89,9 +92,12 @@ document.addEventListener('keydown', event => {
 export function confirmRestart(reset: () => void, language: Language = 'ru') {
   const text = huntText[language]
   sheet(language, 'menu', intro[language].title, text.restartQuestion)
-  page.append(node('p', 'lead', text.replaceSave),
-    option('cancel', text.keep, closeBook),
-    button('restart', 'primary', () => { closeBook(); reset() }, text.restart))
+  const restart = button('restart', 'primary', () => {
+    if (!dialog.open || !page.contains(restart)) return
+    closeBook()
+    reset()
+  }, text.restart)
+  page.append(node('p', 'lead', text.replaceSave), option('cancel', text.keep, closeBook), restart)
 }
 
 export function showMenu(language: Language, reset: () => void, reopen: () => void) {

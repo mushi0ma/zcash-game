@@ -122,6 +122,8 @@ async function withPage(browser, url, drive, { allowLocalWebSocket = false, mobi
 const { hearingChecks } = await import(pathToFileURL(join(root, 'quality/verify/hearing.mjs')).href)
 const { windowChecks } = await import(pathToFileURL(join(root, 'quality/verify/window.mjs')).href)
 const { twoHuntChecks } = await import(pathToFileURL(join(root, 'quality/verify/two-hunts.mjs')).href)
+const { replayChecks } = await import(pathToFileURL(join(root, 'quality/verify/replay.mjs')).href)
+const replay = replayChecks(requireThat, verifyEnglishScreen)
 const hunts = twoHuntChecks(requireThat, verifyEnglishScreen)
 const crossing = windowChecks(requireThat, verifyEnglishScreen)
 const hearing = hearingChecks(requireThat, verifyEnglishScreen)
@@ -134,6 +136,7 @@ const webChecks = [
   ...hearing,
   ...crossing,
   ...hunts,
+  ...replay,
   ['V7-hunt', ['index.html', 'Марат', 'Неверная дата', 'Перезагрузка', 'Повтор', 'Верное письмо', 'Тимур', 'T5',
     'Сопоставить входы', 'Перезагрузка', 'Проверить A4 и A2', 'Открыть A4', 'Повторить проверку', 'Верное письмо', 'Перезагрузка'],
     context => verifyHunt(context, requireThat)],
@@ -358,7 +361,7 @@ async function checkEnding({ id, options, years, ending }) {
 }
 
 const args = process.argv.slice(2)
-const groups = new Map([['--trail', trail], ['--choices', choices], ['--hearing', hearing], ['--window', crossing], ['--hunts', hunts]])
+const groups = new Map([['--trail', trail], ['--choices', choices], ['--hearing', hearing], ['--window', crossing], ['--hunts', hunts], ['--replay', replay]])
 const doctorOnly = args[0] === '--doctor'
 if (args.length > 1 || args.length === 1 && !doctorOnly && !groups.has(args[0])) {
   console.error('Использование: pnpm verify [--doctor | ' + [...groups.keys()].join(' | ') + ']')
