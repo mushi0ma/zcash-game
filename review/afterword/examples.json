@@ -1,0 +1,112 @@
+{
+  "endings": {
+    "full": {
+      "years": 10,
+      "baseline": 9,
+      "kept": 0,
+      "found": true,
+      "caught": true,
+      "evidence": 1,
+      "proven": [
+        "fraud1",
+        "fraud2",
+        "laundering",
+        "group"
+      ],
+      "weakened": []
+    },
+    "partial": {
+      "years": 4,
+      "baseline": 8,
+      "kept": 1960000,
+      "found": false,
+      "caught": false,
+      "evidence": 1,
+      "proven": [
+        "fraud1",
+        "fraud2"
+      ],
+      "weakened": [
+        "laundering"
+      ]
+    },
+    "closed": {
+      "years": 3,
+      "baseline": 3,
+      "kept": 217000,
+      "found": false,
+      "caught": false,
+      "evidence": null,
+      "proven": [
+        "fraud1",
+        "group"
+      ],
+      "weakened": []
+    },
+    "needless": {
+      "years": 9,
+      "baseline": 9,
+      "kept": 0,
+      "found": true,
+      "caught": false,
+      "evidence": null,
+      "proven": [
+        "fraud1",
+        "fraud2",
+        "laundering",
+        "group"
+      ],
+      "weakened": []
+    }
+  },
+  "errors": {
+    "day": {
+      "trustBefore": 50,
+      "trustAfter": 40,
+      "attemptsLeft": 2,
+      "address": "A2",
+      "day": "2026-02-23",
+      "amount": 800000
+    },
+    "own": {
+      "trustBefore": 50,
+      "trustAfter": 40,
+      "attemptsLeft": 2,
+      "address": "A2",
+      "day": "2026-03-02",
+      "amount": 600000,
+      "links": [
+        {
+          "tx": "T5",
+          "inputs": [
+            "A1",
+            "A4"
+          ]
+        },
+        {
+          "tx": "T7",
+          "inputs": [
+            "A4",
+            "A2"
+          ]
+        }
+      ]
+    },
+    "amount": {
+      "trustBefore": 50,
+      "trustAfter": 40,
+      "attemptsLeft": 2,
+      "address": "A2",
+      "day": "2026-02-23",
+      "amount": 300000
+    },
+    "stranger": {
+      "trustBefore": 50,
+      "trustAfter": 40,
+      "attemptsLeft": 2,
+      "address": "A3",
+      "day": "2026-02-23",
+      "amount": 300000
+    }
+  }
+}
